@@ -1,0 +1,290 @@
+import React, { useEffect, useState } from 'react';
+import { ArrowLeft, MapPin, Video, AlertTriangle, ShieldAlert, Cpu, Radio, Play } from 'lucide-react';
+import { Intersection, EDGE_INTERSECTION_ID, APPROACHES } from '../data/intersections';
+import { connectWebSocket, overrideLane, holdAllRed, releaseToAI, frameUrl } from '../api/client';
+import AerialView from '../components/AerialView';
+
+interface Props {
+  intersection: Intersection;
+  onBack: () => void;
+}
+
+const LANES = ['lane_0', 'lane_1', 'lane_2', 'lane_3'];
+const VIDEO_FILES = ['road_north.mp4', 'road_east.mp4', 'road_south.mp4', 'road_west.mp4'];
+
+const MODE_TEXT: Record<string, { title: string; detail: string }> = {
+  shadow: {
+    title: 'Shadow mode',
+    detail: 'YOLO + RL run on the camera feed and decide live. The footage follows the real signal, so these decisions are shown, not applied.',
+  },
+  simulation: {
+    title: 'Closed-loop SUMO simulation',
+    detail: 'The agent’s lights are applied to simulated traffic, so queues and waits respond to its decisions.',
+  },
+  live: {
+    title: 'Live control',
+    detail: 'Decisions drive the physical signal controller (Arduino).',
+  },
+};
+
+const POLICY_TEXT: Record<string, string> = {
+  rl_ppo: 'RL agent (PPO)',
+  rule_based_fallback: 'Rule-based (no RL model found)',
+  rule_based: 'Rule-based',
+  fixed_time: 'Fixed-time',
+};
+
+export default function IntersectionDetail({ intersection, onBack }: Props) {
+  const [liveData, setLiveData] = useState<any>(null);
+  const [notice, setNotice] = useState<{ text: string; ok: boolean } | null>(null);
+
+  useEffect(() => {
+    const ws = connectWebSocket((data) => setLiveData(data));
+    return () => ws.close();
+  }, []);
+
+  const flash = (text: string, ok: boolean) => {
+    setNotice({ text, ok });
+    setTimeout(() => setNotice(null), 3500);
+  };
+
+  const run = async (action: () => Promise<any>, okText: string) => {
+    try {
+      await action();
+      flash(okText, true);
+    } catch (err: any) {
+      flash(err?.response?.data?.detail || 'Command failed', false);
+    }
+  };
+
+  const isEdgeSite = intersection.id === EDGE_INTERSECTION_ID;
+  const edge = isEdgeSite ? liveData?.edge || {} : {};
+  const online = !!edge.online;
+  const signalState = liveData?.signal_state || {};
+  const laneMetrics = liveData?.lane_metrics || {};
+  const roadName = (i: number) => intersection.roads[i] || APPROACHES[i];
+
+  const control: string = online ? edge.control : 'offline';
+  const badge = {
+    ai: { cls: 'active', dot: 'signal-green', text: `Autonomous · ${POLICY_TEXT[edge.policy] || edge.policy}` },
+    override: { cls: 'manual', dot: 'signal-yellow', text: 'Manual override' },
+    all_red: { cls: 'offline', dot: 'signal-red', text: 'All-red hold' },
+    offline: { cls: 'offline', dot: 'signal-red', text: 'Edge controller offline' },
+  }[control] || { cls: 'offline', dot: 'signal-red', text: control };
+
+  const mode = online ? MODE_TEXT[edge.mode] : null;
+  const decision = edge.decision;
+  const frames: string[] = edge.frames || [];
+  const ts = liveData?.timestamp || 0;
+
+  return (
+    <div className="container">
+      {/* Header */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '20px', marginBottom: '24px', flexWrap: 'wrap' }}>
+        <button className="btn-primary" onClick={onBack}>
+          <ArrowLeft size={18} /> Back
+        </button>
+        <div>
+          <h1 style={{ fontSize: '32px', fontWeight: '700', marginBottom: '4px' }}>{intersection.name}</h1>
+          <p style={{ color: 'var(--text-secondary)', fontSize: '15px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <MapPin size={15} /> {intersection.location}
+          </p>
+        </div>
+        <div style={{ marginLeft: 'auto' }}>
+          <span className={`badge ${badge.cls}`} style={{ fontSize: '13px', padding: '8px 16px' }}>
+            <span className={`signal-dot ${badge.dot}`}></span> {badge.text}
+          </span>
+        </div>
+      </div>
+
+      {/* Mode banner */}
+      <div className="glass-card" style={{ marginBottom: '24px', padding: '14px 20px', display: 'flex', gap: '14px', alignItems: 'center' }}>
+        <Radio size={20} color={online ? 'var(--neon-blue)' : 'var(--text-secondary)'} />
+        {mode ? (
+          <div>
+            <strong>{mode.title}</strong>
+            <span style={{ color: 'var(--text-secondary)', fontSize: '14px' }}> &mdash; {mode.detail}</span>
+            <div style={{ color: 'var(--text-secondary)', fontSize: '12px', marginTop: '4px' }} className="monospace">
+              input: {edge.perception} &middot; output: {edge.output} &middot; local time {fmtHour(edge.hour)}
+            </div>
+          </div>
+        ) : (
+          <div style={{ color: 'var(--text-secondary)', fontSize: '14px' }}>
+            {isEdgeSite
+              ? 'No edge controller is reporting. Start one with: python -m signal_iq.edge.edge_runner --sumo morning_rush (or --video N E S W). Showing the standalone demo cycle.'
+              : 'This site is not connected to an edge controller in the demo. Showing the standalone demo cycle.'}
+          </div>
+        )}
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '32px' }}>
+        {/* Left: camera feeds */}
+        <div>
+          <h2 style={{ fontSize: '20px', fontWeight: '600', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Video size={20} color="var(--neon-blue)" /> {online && edge.mode === 'simulation' ? 'Detection Zones (SUMO)' : 'Optical Telemetry Feeds'}
+          </h2>
+          <div className="grid-2" style={{ gap: '16px' }}>
+            {LANES.map((lane, i) => {
+              const m = laneMetrics[lane] || {};
+              const hasFrame = online && frames.includes(lane);
+              const simZone = online && edge.mode === 'simulation';
+              return (
+                <div key={lane} className="camera-feed">
+                  {hasFrame ? (
+                    <img src={frameUrl(intersection.id, lane, ts)} alt={`YOLO view ${roadName(i)}`}
+                      style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  ) : simZone ? (
+                    <ZoneTile count={m.count} queue={m.queue_length} signal={signalState[lane]?.signal} />
+                  ) : (
+                    <video src={`/videos/${VIDEO_FILES[i]}`} autoPlay loop muted playsInline
+                      style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  )}
+                  <div className="camera-overlay">
+                    <div>
+                      <span className="badge active" style={{ marginBottom: '8px', background: 'rgba(34,197,94,0.2)' }}>
+                        <span className="signal-dot signal-green" style={{ width: 6, height: 6 }}></span>
+                        {hasFrame ? 'YOLO live' : simZone ? 'Simulated' : 'Recorded'}
+                      </span>
+                      <h3 style={{ fontSize: '14px', fontWeight: '600' }}>{APPROACHES[i]} &middot; {roadName(i)}</h3>
+                    </div>
+                    <div style={{ textAlign: 'right', fontSize: '12px', color: 'var(--text-secondary)' }}>
+                      <p>Vehicles: {Math.round(m.count ?? 0)} &middot; Stopped: {Math.round(m.queue_length ?? 0)}</p>
+                      <p>Wait: {Math.round(m.avg_wait_time ?? 0)}s</p>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* AI decision panel */}
+          <div className="glass-card" style={{ marginTop: '24px' }}>
+            <h2 style={{ fontSize: '16px', fontWeight: '600', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Cpu size={16} color="var(--neon-blue)" /> Edge Decision
+            </h2>
+            {online && decision ? (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
+                <Stat label="Controller" value={POLICY_TEXT[edge.policy] || edge.policy} />
+                <Stat label="Latest decision"
+                  value={`${decision.keep ? 'Hold' : 'Switch to'} ${APPROACHES[decision.approach]}`}
+                  sub={`${Math.max(0, Math.round(ts - decision.at))}s ago`} />
+                <Stat label="Decisions made" value={edge.decisions} sub="one every 5 s" />
+              </div>
+            ) : (
+              <p style={{ color: 'var(--text-secondary)', fontSize: '14px' }}>
+                {online ? 'Waiting for the first decision…' : 'Decisions appear here when an edge controller is online.'}
+              </p>
+            )}
+            {online && edge.hardware && edge.output === 'arduino' && (
+              <p className="monospace" style={{ marginTop: '12px', fontSize: '13px', color: edge.hardware.connected ? 'var(--neon-green)' : 'var(--neon-red)' }}>
+                Arduino: {edge.hardware.connected ? `showing ${edge.hardware.lights ?? '?'}` : 'disconnected'}
+                {edge.hardware.fallback ? ' · FALLBACK TIMER' : ''}
+                {edge.hardware.fault ? ' · CONFLICT FAULT' : ''}
+                {edge.hardware.mismatch ? ' · state mismatch' : ''}
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* Right: digital twin + controls */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+          <div className="glass-card">
+            <h2 style={{ fontSize: '18px', fontWeight: '600', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <MapPin size={18} color="var(--neon-blue)" /> Intersection Digital Twin
+            </h2>
+            <AerialView signalState={signalState} laneMetrics={laneMetrics} />
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
+            <div className="glass-card">
+              <h2 style={{ fontSize: '16px', fontWeight: '600', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <AlertTriangle size={16} color="var(--neon-orange)" /> Current Signal Phases
+              </h2>
+              {LANES.map((lane, i) => {
+                const sig = signalState[lane];
+                const dotClass = sig?.signal === 'GREEN' ? 'signal-green' : sig?.signal === 'YELLOW' ? 'signal-yellow' : 'signal-red';
+                return (
+                  <div key={lane} className="signal-state-row">
+                    <span style={{ color: 'var(--text-secondary)', fontSize: '14px' }}>{APPROACHES[i]}</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                      {sig?.remaining > 0 && (
+                        <span className="monospace" style={{ color: 'var(--text-secondary)', fontSize: '13px' }}>
+                          {sig.signal === 'GREEN' && online ? `≤${Math.round(sig.remaining)}s` : `${Math.round(sig.remaining)}s`}
+                        </span>
+                      )}
+                      <span className={`signal-dot ${dotClass}`} style={{ width: 10, height: 10 }}></span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="glass-card">
+              <h2 style={{ fontSize: '16px', fontWeight: '600', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <ShieldAlert size={16} color="var(--neon-red)" /> Signal Preemption Controls
+              </h2>
+              {notice && (
+                <p style={{
+                  color: notice.ok ? 'var(--neon-green)' : 'var(--neon-red)', fontSize: '13px', marginBottom: '12px',
+                  background: notice.ok ? 'rgba(34,197,94,0.1)' : 'rgba(239,68,68,0.1)', padding: '8px', borderRadius: '6px',
+                }}>
+                  {notice.text}
+                </p>
+              )}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '16px' }}>
+                {LANES.map((lane, i) => (
+                  <button key={lane} className="btn-force"
+                    onClick={() => run(() => overrideLane(lane, 30), `${APPROACHES[i]} forced green for 30 s`)}>
+                    Prioritize {APPROACHES[i]}
+                  </button>
+                ))}
+              </div>
+              <button className="btn-danger" disabled={!online} style={{ opacity: online ? 1 : 0.5, marginBottom: '8px' }}
+                onClick={() => run(holdAllRed, 'All-red hold engaged')}>
+                <AlertTriangle size={16} /> Engage All-Red Emergency Phase
+              </button>
+              <button className="btn-primary" disabled={!online || control === 'ai'}
+                style={{ width: '100%', justifyContent: 'center', opacity: online && control !== 'ai' ? 1 : 0.5 }}
+                onClick={() => run(releaseToAI, 'Control returned to the AI')}>
+                <Play size={16} /> Resume AI Control
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function fmtHour(h?: number) {
+  if (h === undefined || h === null) return '--:--';
+  const hh = Math.floor(h);
+  const mm = Math.floor((h - hh) * 60);
+  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+}
+
+function Stat({ label, value, sub }: { label: string; value: any; sub?: string }) {
+  return (
+    <div>
+      <p style={{ color: 'var(--text-secondary)', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '4px' }}>{label}</p>
+      <p style={{ fontSize: '16px', fontWeight: 600 }}>{value}</p>
+      {sub && <p style={{ color: 'var(--text-secondary)', fontSize: '12px' }}>{sub}</p>}
+    </div>
+  );
+}
+
+function ZoneTile({ count, queue, signal }: { count?: number; queue?: number; signal?: string }) {
+  const c = Math.round(count ?? 0);
+  const q = Math.round(queue ?? 0);
+  const colour = signal === 'GREEN' ? 'var(--neon-green)' : signal === 'YELLOW' ? 'var(--neon-orange)' : 'var(--neon-red)';
+  return (
+    <div style={{ width: '100%', height: '100%', background: '#0b1222', display: 'flex', alignItems: 'flex-end', gap: '3px', padding: '16px 16px 64px' }}>
+      {Array.from({ length: Math.max(c, 1) }).slice(0, 24).map((_, k) => (
+        <div key={k} style={{
+          flex: 1, maxWidth: '14px', height: `${30 + (k % 3) * 6}%`, borderRadius: '3px',
+          background: c === 0 ? 'transparent' : k < q ? colour : 'var(--neon-blue)', opacity: k < q ? 0.9 : 0.5,
+        }} />
+      ))}
+    </div>
+  );
+}

@@ -1,0 +1,236 @@
+"""
+signal_iq/sumo/sumo_sim.py
+----------------------------
+SUMO-backed intersection used for training, evaluation and the live demo.
+
+The policy never talks to SUMO directly.  Each second the caller passes the
+lights chosen by :class:`PhaseExecutor`; this class writes them to the traffic
+light, advances SUMO one step, and exposes:
+
+* ``counts()`` / ``queues()`` - vehicles and stopped vehicles inside each
+  approach's detection zone (what a camera + YOLO can see),
+* ``reward_queues()`` - ground-truth halting vehicles on the whole approach,
+* ``summary()`` - per-vehicle waiting statistics from SUMO's tripinfo output.
+
+Demand comes from a :class:`DemandProfile`: Poisson flows per approach with
+turning ratios, split into 5-minute slices whose rates drift randomly so the
+agent cannot memorise a fixed pattern.  The vehicle mix includes motorcycles,
+buses and trucks.
+"""
+
+from __future__ import annotations
+
+import itertools
+import os
+import tempfile
+import xml.etree.ElementTree as ET
+from pathlib import Path
+import numpy as np
+
+from signal_iq.config import RL_NUM_LANES, SUMO_WARMUP_S
+from signal_iq.rl.demand import DemandProfile
+from signal_iq.sumo.build_network import APPROACH_EDGES, DET_FILE, TLS_ID, ensure_network
+
+OUT_EDGES = ["n_out", "e_out", "s_out", "w_out"]
+TURN_RATIOS = {"straight": 0.6, "right": 0.2, "left": 0.2}
+SLICE_S = 300
+_ids = itertools.count()
+
+VTYPES = """  <vTypeDistribution id="mix">
+    <vType id="car" vClass="passenger" length="4.5" probability="0.65"/>
+    <vType id="moto" vClass="motorcycle" length="2.2" maxSpeed="16" probability="0.22"/>
+    <vType id="bus" vClass="bus" length="11" probability="0.05"/>
+    <vType id="truck" vClass="truck" length="9" probability="0.08"/>
+  </vTypeDistribution>"""
+
+
+def _destinations(i: int) -> dict[str, int]:
+    # Approaches are ordered clockwise N, E, S, W.  Traffic from N heading straight leaves via S.
+    return {"straight": (i + 2) % 4, "left": (i + 1) % 4, "right": (i + 3) % 4}
+
+
+def _traci(gui: bool):
+    if gui:
+        import traci
+        return traci
+    import libsumo
+    return libsumo
+
+
+class SumoSim:
+    def __init__(
+        self,
+        profile: DemandProfile,
+        rng: np.random.Generator,
+        duration: int,
+        gui: bool = False,
+        collect_metrics: bool = True,
+        intensity_jitter: float = 0.2,
+    ) -> None:
+        self.profile = profile
+        self.rng = rng
+        self.duration = duration
+        self.gui = gui
+        self.collect_metrics = collect_metrics
+        self.intensity_jitter = intensity_jitter
+        self.t = 0
+        self._tmp = Path(tempfile.gettempdir()) / "signal_iq_sumo"
+        self._tmp.mkdir(exist_ok=True)
+        tag = f"{os.getpid()}_{next(_ids)}"
+        self._route_file = self._tmp / f"routes_{tag}.rou.xml"
+        self._trip_file = self._tmp / f"tripinfo_{tag}.xml"
+        self._sumo = _traci(gui)
+        self._lane_ids: list[list[str]] = []
+        self._link_approach: list[int] = []
+        self._max_halting = 0
+        self._on_edge: list[set] = [set() for _ in APPROACH_EDGES]
+        self._passed = [0] * len(APPROACH_EDGES)
+        self._arrived = 0
+        self._running = False
+
+    # ------------------------------------------------------------------
+    # Setup
+    # ------------------------------------------------------------------
+
+    def _write_routes(self) -> None:
+        total = SUMO_WARMUP_S + self.duration
+        scale = self.rng.uniform(1 - self.intensity_jitter, 1 + self.intensity_jitter, RL_NUM_LANES)
+        drift = np.ones(RL_NUM_LANES)
+        lines = ["<routes>", VTYPES]
+        flows = []
+        for k, begin in enumerate(range(0, total, SLICE_S)):
+            end = min(begin + SLICE_S, total)
+            drift = np.clip(drift * np.exp(self.rng.normal(0, 0.12, RL_NUM_LANES)), 0.6, 1.6)
+            for i in range(RL_NUM_LANES):
+                rate = self.profile.rates[i] * scale[i] * drift[i]
+                for turn, dest in _destinations(i).items():
+                    r = rate * TURN_RATIOS[turn]
+                    if r <= 0:
+                        continue
+                    flows.append(
+                        (begin, f'  <flow id="f{k}_{i}_{turn}" type="mix" begin="{begin}" end="{end}" '
+                                f'from="{APPROACH_EDGES[i]}" to="{OUT_EDGES[dest]}" period="exp({r:.5f})" '
+                                f'departLane="best" departSpeed="max"/>')
+                    )
+        lines += [f for _, f in sorted(flows, key=lambda x: x[0])]
+        lines.append("</routes>")
+        self._route_file.write_text("\n".join(lines))
+
+    def start(self) -> None:
+        net = ensure_network()
+        self._write_routes()
+        binary = "sumo-gui" if self.gui else "sumo"
+        cmd = [
+            binary,
+            "-n", str(net),
+            "-a", str(DET_FILE),
+            "-r", str(self._route_file),
+            "--step-length", "1",
+            "--seed", str(int(self.rng.integers(0, 2**31 - 1))),
+            "--no-step-log", "true",
+            "--no-warnings", "true",
+            "--time-to-teleport", "-1",
+            "--waiting-time-memory", "10000",
+        ]
+        if self.collect_metrics:
+            cmd += ["--tripinfo-output", str(self._trip_file), "--tripinfo-output.write-unfinished", "true"]
+        if self.gui:
+            cmd += ["--start"]
+            from sumolib import checkBinary
+            cmd[0] = checkBinary("sumo-gui")
+        self._sumo.start(cmd)
+        self._running = True
+
+        tl = self._sumo.trafficlight
+        links = tl.getControlledLinks(TLS_ID)
+        self._link_approach = [APPROACH_EDGES.index(link[0][0].rsplit("_", 1)[0]) for link in links]
+        self._lane_ids = [
+            [d for d in self._sumo.lanearea.getIDList() if d.startswith(f"det_{e}_")] for e in APPROACH_EDGES
+        ]
+
+    def warmup(self, executor) -> None:
+        """Run unrecorded seconds under the executor's default rotation so the junction is not empty."""
+        for _ in range(SUMO_WARMUP_S):
+            executor.tick(1.0, self.reward_queues())
+            self._advance(executor.lights())
+        self.t = 0
+
+    # ------------------------------------------------------------------
+    # Stepping
+    # ------------------------------------------------------------------
+
+    def _advance(self, lights: tuple[str, ...]) -> None:
+        colour = {"G": "G", "Y": "y", "R": "r"}
+        state = "".join(colour[lights[a]] for a in self._link_approach)
+        self._sumo.trafficlight.setRedYellowGreenState(TLS_ID, state)
+        self._sumo.simulationStep()
+
+    def step(self, lights: tuple[str, ...]) -> None:
+        self._advance(lights)
+        self.t += 1
+        self._arrived += self._sumo.simulation.getArrivedNumber()
+        self._max_halting = max(self._max_halting, max(self.reward_queues()))
+
+    # ------------------------------------------------------------------
+    # Read-out
+    # ------------------------------------------------------------------
+
+    def counts(self) -> list[float]:
+        la = self._sumo.lanearea
+        return [float(sum(la.getLastStepVehicleNumber(d) for d in dets)) for dets in self._lane_ids]
+
+    def queues(self) -> list[float]:
+        la = self._sumo.lanearea
+        return [float(sum(la.getLastStepHaltingNumber(d) for d in dets)) for dets in self._lane_ids]
+
+    def reward_queues(self) -> list[float]:
+        e = self._sumo.edge
+        return [float(e.getLastStepHaltingNumber(edge)) for edge in APPROACH_EDGES]
+
+    def approach_metrics(self) -> list[dict]:
+        """Ground truth for the dashboard: average current wait and vehicles served per approach."""
+        out = []
+        for i, edge in enumerate(APPROACH_EDGES):
+            ids = set(self._sumo.edge.getLastStepVehicleIDs(edge))
+            self._passed[i] += len(self._on_edge[i] - ids)
+            self._on_edge[i] = ids
+            n = len(ids)
+            out.append({
+                "avg_wait": self._sumo.edge.getWaitingTime(edge) / n if n else 0.0,
+                "passed": self._passed[i],
+                "halting": self._sumo.edge.getLastStepHaltingNumber(edge),
+            })
+        return out
+
+    def close(self) -> None:
+        if self._running:
+            self._sumo.close()
+            self._running = False
+
+    def summary(self) -> dict:
+        """Close SUMO (flushes tripinfo) and return waiting-time statistics for post-warmup vehicles."""
+        self.close()
+        waits: list[float] = []
+        if self.collect_metrics and self._trip_file.is_file():
+            for trip in ET.parse(self._trip_file).getroot().iter("tripinfo"):
+                if float(trip.get("depart", "-1")) >= SUMO_WARMUP_S:
+                    waits.append(float(trip.get("waitingTime", 0.0)))
+            self._trip_file.unlink(missing_ok=True)
+        self._route_file.unlink(missing_ok=True)
+        hours = max(self.t, 1) / 3600.0
+        return {
+            "profile": self.profile.name,
+            "avg_wait": float(np.mean(waits)) if waits else 0.0,
+            "p95_wait": float(np.percentile(waits, 95)) if waits else 0.0,
+            "max_wait": float(np.max(waits)) if waits else 0.0,
+            "throughput_vph": self._arrived / hours,
+            "max_queue": self._max_halting,
+            "vehicles": len(waits),
+        }
+
+    def __del__(self) -> None:
+        try:
+            self.close()
+        except Exception:
+            pass
+

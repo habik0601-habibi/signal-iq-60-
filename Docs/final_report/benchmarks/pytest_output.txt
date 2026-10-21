@@ -1,0 +1,30 @@
+============================= test session starts =============================
+platform win32 -- Python 3.11.0, pytest-9.0.3, pluggy-1.6.0 -- D:\Signal-IQ FYP_Antigravity\signal_iq\venv\Scripts\python.exe
+rootdir: D:\Signal-IQ FYP_Antigravity
+plugins: anyio-4.13.0, asyncio-1.3.0
+asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 21 items
+
+signal_iq/tests/test_arduino_output.py::test_parse_status PASSED         [  4%]
+signal_iq/tests/test_arduino_output.py::test_sends_commands_and_reads_back PASSED [  9%]
+signal_iq/tests/test_arduino_output.py::test_reports_fallback_and_mismatch PASSED [ 14%]
+signal_iq/tests/test_arduino_output.py::test_unplug_marks_disconnected PASSED [ 19%]
+signal_iq/tests/test_edge_and_api.py::test_edge_report_shape PASSED      [ 23%]
+signal_iq/tests/test_edge_and_api.py::test_edge_applies_operator_commands_once PASSED [ 28%]
+signal_iq/tests/test_edge_and_api.py::test_server_relays_override_and_streams_edge_state PASSED [ 33%]
+signal_iq/tests/test_edge_and_api.py::test_all_red_rejected_when_edge_offline PASSED [ 38%]
+signal_iq/tests/test_perception.py::test_queued_vehicles_count_as_stopped PASSED [ 42%]
+signal_iq/tests/test_perception.py::test_flowing_platoon_is_not_stopped PASSED [ 47%]
+signal_iq/tests/test_perception.py::test_one_previous_box_matches_only_one_vehicle PASSED [ 52%]
+signal_iq/tests/test_perception.py::test_new_arrivals_are_not_stopped PASSED [ 57%]
+signal_iq/tests/test_phase_executor.py::test_random_requests_never_conflict_and_always_clear PASSED [ 61%]
+signal_iq/tests/test_phase_executor.py::test_min_green_respected_for_normal_requests PASSED [ 66%]
+signal_iq/tests/test_phase_executor.py::test_full_clearance_sequence_timing PASSED [ 71%]
+signal_iq/tests/test_phase_executor.py::test_max_green_hands_over_to_longest_waiting_queue PASSED [ 76%]
+signal_iq/tests/test_phase_executor.py::test_max_green_keeps_green_when_nobody_else_waits PASSED [ 80%]
+signal_iq/tests/test_phase_executor.py::test_preempt_skips_min_green_but_not_clearance PASSED [ 85%]
+signal_iq/tests/test_phase_executor.py::test_all_red_hold_and_release PASSED [ 90%]
+signal_iq/tests/test_sumo_env.py::test_short_sumo_episode_runs_and_reports_metrics PASSED [ 95%]
+signal_iq/tests/test_sumo_env.py::test_detection_zone_never_reports_more_stopped_than_present PASSED [100%]
+
+============================= 21 passed in 0.97s ==============================

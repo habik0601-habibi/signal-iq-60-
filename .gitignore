@@ -1,0 +1,32 @@
+# Rebuilt on each machine (venv has absolute paths baked in)
+venv/
+.venv/
+node_modules/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Frontend build output
+signal_iq/frontend/build/
+signal_iq/frontend/dist/
+
+# Secrets / local config
+.env
+.env.*
+.claude/
+
+# Duplicates and large non-source material kept only on the dev machine
+essentials/
+signal_iq.zip
+/yolov8m.pt
+sample vids_before dataset/
+
+# Report build scratch and third-party reference material
+Docs/final_report/build/
+Docs/report_inputs/
+
+# OS / editor
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/

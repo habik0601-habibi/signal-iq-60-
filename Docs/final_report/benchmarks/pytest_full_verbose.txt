@@ -1,0 +1,49 @@
+signal_iq/tests/test_arduino_output.py::test_parse_status PASSED        
+signal_iq/tests/test_arduino_output.py::test_sends_commands_and_reads_back PASSED
+signal_iq/tests/test_arduino_output.py::test_reports_fallback_and_mismatch PASSED
+signal_iq/tests/test_arduino_output.py::test_unplug_marks_disconnected PASSED
+signal_iq/tests/test_detection_logic.py::test_default_lane_mapper_makes_equal_vertical_strips PASSED
+signal_iq/tests/test_detection_logic.py::test_detection_is_assigned_by_box_centre_not_by_edge PASSED
+signal_iq/tests/test_detection_logic.py::test_custom_polygons_and_detections_outside_all_lanes_are_dropped PASSED
+signal_iq/tests/test_detection_logic.py::test_state_extractor_counts_density_and_queue PASSED
+signal_iq/tests/test_detection_logic.py::test_density_is_capped_at_one PASSED
+signal_iq/tests/test_edge_and_api.py::test_edge_report_shape PASSED     
+signal_iq/tests/test_edge_and_api.py::test_edge_applies_operator_commands_once PASSED
+signal_iq/tests/test_edge_and_api.py::test_server_relays_override_and_streams_edge_state PASSED
+signal_iq/tests/test_edge_and_api.py::test_all_red_rejected_when_edge_offline PASSED
+signal_iq/tests/test_integration.py::test_detections_flow_through_lane_state_policy_and_safety_layer PASSED
+signal_iq/tests/test_integration.py::test_real_yolo_on_a_recorded_clip_produces_a_valid_snapshot PASSED
+signal_iq/tests/test_integration.py::test_dashboard_override_reaches_the_signal_through_server_and_edge PASSED
+signal_iq/tests/test_integration.py::test_edge_keeps_controlling_when_the_server_is_unreachable PASSED
+signal_iq/tests/test_perception.py::test_queued_vehicles_count_as_stopped PASSED
+signal_iq/tests/test_perception.py::test_flowing_platoon_is_not_stopped PASSED
+signal_iq/tests/test_perception.py::test_one_previous_box_matches_only_one_vehicle PASSED
+signal_iq/tests/test_perception.py::test_new_arrivals_are_not_stopped PASSED
+signal_iq/tests/test_phase_executor.py::test_random_requests_never_conflict_and_always_clear PASSED
+signal_iq/tests/test_phase_executor.py::test_min_green_respected_for_normal_requests PASSED
+signal_iq/tests/test_phase_executor.py::test_full_clearance_sequence_timing PASSED
+signal_iq/tests/test_phase_executor.py::test_max_green_hands_over_to_longest_waiting_queue PASSED
+signal_iq/tests/test_phase_executor.py::test_max_green_keeps_green_when_nobody_else_waits PASSED
+signal_iq/tests/test_phase_executor.py::test_preempt_skips_min_green_but_not_clearance PASSED
+signal_iq/tests/test_phase_executor.py::test_all_red_hold_and_release PASSED
+signal_iq/tests/test_policies_and_observation.py::test_rule_based_gives_longest_green_to_busiest_lane PASSED
+signal_iq/tests/test_policies_and_observation.py::test_rule_based_equal_lanes_get_equal_mid_green_and_bad_weights_are_rejected PASSED
+signal_iq/tests/test_policies_and_observation.py::test_fixed_time_policy_switches_after_its_green_and_cycles_in_order PASSED
+signal_iq/tests/test_policies_and_observation.py::test_rule_based_policy_holds_during_min_green PASSED
+signal_iq/tests/test_policies_and_observation.py::test_rule_based_policy_gaps_out_an_empty_approach PASSED
+signal_iq/tests/test_policies_and_observation.py::test_rule_based_policy_keeps_green_when_current_is_still_busiest PASSED
+signal_iq/tests/test_policies_and_observation.py::test_observation_shape_range_and_one_hot PASSED
+signal_iq/tests/test_policies_and_observation.py::test_observation_scales_counts_by_square_root_and_caps PASSED
+signal_iq/tests/test_policies_and_observation.py::test_observation_encodes_time_of_day_on_a_circle PASSED
+signal_iq/tests/test_policies_and_observation.py::test_sample_hour_stays_inside_window_including_across_midnight PASSED
+signal_iq/tests/test_policies_and_observation.py::test_profiles_round_trip_and_defaults_when_file_missing PASSED
+signal_iq/tests/test_sumo_env.py::test_short_sumo_episode_runs_and_reports_metrics PASSED
+signal_iq/tests/test_sumo_env.py::test_detection_zone_never_reports_more_stopped_than_present PASSED
+2.93s call     signal_iq/tests/test_integration.py::test_real_yolo_on_a_recorded_clip_produces_a_valid_snapshot
+0.21s call     signal_iq/tests/test_sumo_env.py::test_short_sumo_episode_runs_and_reports_metrics
+0.20s call     signal_iq/tests/test_integration.py::test_edge_keeps_controlling_when_the_server_is_unreachable
+0.20s call     signal_iq/tests/test_phase_executor.py::test_random_requests_never_conflict_and_always_clear
+0.14s call     signal_iq/tests/test_sumo_env.py::test_detection_zone_never_reports_more_stopped_than_present
+0.04s call     signal_iq/tests/test_integration.py::test_dashboard_override_reaches_the_signal_through_server_and_edge
+0.02s call     signal_iq/tests/test_edge_and_api.py::test_server_relays_override_and_streams_edge_state
+============================= 41 passed in 5.13s ==============================
