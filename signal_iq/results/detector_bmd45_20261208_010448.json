@@ -1,0 +1,346 @@
+{
+  "images": 300,
+  "labels": {
+    "two-wheeler": 1356,
+    "three-wheeler": 470,
+    "hatchback": 281,
+    "lcv": 165,
+    "sedan": 160,
+    "suv": 130,
+    "bus": 113,
+    "truck": 86,
+    "muv": 64,
+    "bicycle": 42,
+    "van": 35,
+    "tempo-traveller": 32,
+    "mini-bus": 11
+  },
+  "models": {
+    "yolov8n.pt:640": {
+      "latency_ms": 29.6,
+      "plain": {
+        "per_class": {
+          "car": {
+            "instances": 635,
+            "ap50": 0.714,
+            "ap50_95": 0.505
+          },
+          "motorcycle": {
+            "instances": 1356,
+            "ap50": 0.224,
+            "ap50_95": 0.068
+          },
+          "bus": {
+            "instances": 124,
+            "ap50": 0.472,
+            "ap50_95": 0.37
+          },
+          "truck": {
+            "instances": 251,
+            "ap50": 0.427,
+            "ap50_95": 0.277
+          }
+        },
+        "map50": 0.459,
+        "map50_95": 0.305,
+        "any_vehicle_ap50": 0.488,
+        "any_vehicle_ap50_95": 0.278,
+        "recall_at_deployed_conf": 0.223,
+        "count_mae": 7.26,
+        "count_bias": -7.25,
+        "mean_vehicles_per_image": 9.82
+      },
+      "rider_merged": {
+        "per_class": {
+          "car": {
+            "instances": 635,
+            "ap50": 0.714,
+            "ap50_95": 0.505
+          },
+          "motorcycle": {
+            "instances": 1356,
+            "ap50": 0.175,
+            "ap50_95": 0.073
+          },
+          "bus": {
+            "instances": 124,
+            "ap50": 0.472,
+            "ap50_95": 0.37
+          },
+          "truck": {
+            "instances": 251,
+            "ap50": 0.427,
+            "ap50_95": 0.277
+          }
+        },
+        "map50": 0.447,
+        "map50_95": 0.306,
+        "any_vehicle_ap50": 0.469,
+        "any_vehicle_ap50_95": 0.284,
+        "recall_at_deployed_conf": 0.224,
+        "count_mae": 7.26,
+        "count_bias": -7.25,
+        "mean_vehicles_per_image": 9.82
+      },
+      "three_wheelers_seen_as": {
+        "missed": 399,
+        "car": 21,
+        "truck": 35,
+        "bus": 15
+      },
+      "recall": {
+        "0.4": {
+          "bus": 0.395,
+          "truck": 0.311,
+          "motorcycle": 0.058,
+          "car": 0.543,
+          "three-wheeler": 0.151,
+          "van": 0.486,
+          "bicycle": 0.048,
+          "tempo-traveller": 0.531,
+          "islamabad_weighted": 0.376
+        },
+        "0.25": {
+          "bus": 0.5,
+          "truck": 0.422,
+          "motorcycle": 0.117,
+          "car": 0.696,
+          "three-wheeler": 0.3,
+          "van": 0.686,
+          "bicycle": 0.214,
+          "tempo-traveller": 0.688,
+          "islamabad_weighted": 0.496
+        },
+        "0.1": {
+          "bus": 0.645,
+          "truck": 0.61,
+          "motorcycle": 0.251,
+          "car": 0.827,
+          "three-wheeler": 0.523,
+          "van": 0.857,
+          "bicycle": 0.381,
+          "tempo-traveller": 0.844,
+          "islamabad_weighted": 0.633
+        }
+      }
+    },
+    "yolov8m.pt:640": {
+      "latency_ms": 142.1,
+      "plain": {
+        "per_class": {
+          "car": {
+            "instances": 635,
+            "ap50": 0.858,
+            "ap50_95": 0.682
+          },
+          "motorcycle": {
+            "instances": 1356,
+            "ap50": 0.444,
+            "ap50_95": 0.149
+          },
+          "bus": {
+            "instances": 124,
+            "ap50": 0.721,
+            "ap50_95": 0.568
+          },
+          "truck": {
+            "instances": 251,
+            "ap50": 0.662,
+            "ap50_95": 0.477
+          }
+        },
+        "map50": 0.671,
+        "map50_95": 0.469,
+        "any_vehicle_ap50": 0.665,
+        "any_vehicle_ap50_95": 0.398,
+        "recall_at_deployed_conf": 0.483,
+        "count_mae": 4.26,
+        "count_bias": -4.02,
+        "mean_vehicles_per_image": 9.82
+      },
+      "rider_merged": {
+        "per_class": {
+          "car": {
+            "instances": 635,
+            "ap50": 0.858,
+            "ap50_95": 0.682
+          },
+          "motorcycle": {
+            "instances": 1356,
+            "ap50": 0.369,
+            "ap50_95": 0.174
+          },
+          "bus": {
+            "instances": 124,
+            "ap50": 0.721,
+            "ap50_95": 0.568
+          },
+          "truck": {
+            "instances": 251,
+            "ap50": 0.662,
+            "ap50_95": 0.477
+          }
+        },
+        "map50": 0.652,
+        "map50_95": 0.475,
+        "any_vehicle_ap50": 0.641,
+        "any_vehicle_ap50_95": 0.422,
+        "recall_at_deployed_conf": 0.477,
+        "count_mae": 4.26,
+        "count_bias": -4.02,
+        "mean_vehicles_per_image": 9.82
+      },
+      "three_wheelers_seen_as": {
+        "missed": 282,
+        "truck": 102,
+        "bus": 30,
+        "car": 55,
+        "motorcycle": 1
+      },
+      "recall": {
+        "0.4": {
+          "bus": 0.726,
+          "truck": 0.618,
+          "motorcycle": 0.288,
+          "car": 0.828,
+          "three-wheeler": 0.398,
+          "van": 0.8,
+          "bicycle": 0.381,
+          "tempo-traveller": 0.906,
+          "islamabad_weighted": 0.647
+        },
+        "0.25": {
+          "bus": 0.831,
+          "truck": 0.737,
+          "motorcycle": 0.396,
+          "car": 0.885,
+          "three-wheeler": 0.551,
+          "van": 0.914,
+          "bicycle": 0.5,
+          "tempo-traveller": 0.969,
+          "islamabad_weighted": 0.725
+        },
+        "0.1": {
+          "bus": 0.911,
+          "truck": 0.837,
+          "motorcycle": 0.532,
+          "car": 0.929,
+          "three-wheeler": 0.728,
+          "van": 0.971,
+          "bicycle": 0.548,
+          "tempo-traveller": 1.0,
+          "islamabad_weighted": 0.802
+        }
+      }
+    },
+    "yolov8n.pt:1280": {
+      "latency_ms": 89.6,
+      "plain": {
+        "per_class": {
+          "car": {
+            "instances": 635,
+            "ap50": 0.791,
+            "ap50_95": 0.603
+          },
+          "motorcycle": {
+            "instances": 1356,
+            "ap50": 0.383,
+            "ap50_95": 0.128
+          },
+          "bus": {
+            "instances": 124,
+            "ap50": 0.475,
+            "ap50_95": 0.354
+          },
+          "truck": {
+            "instances": 251,
+            "ap50": 0.483,
+            "ap50_95": 0.333
+          }
+        },
+        "map50": 0.533,
+        "map50_95": 0.354,
+        "any_vehicle_ap50": 0.574,
+        "any_vehicle_ap50_95": 0.334,
+        "recall_at_deployed_conf": 0.337,
+        "count_mae": 5.95,
+        "count_bias": -5.84,
+        "mean_vehicles_per_image": 9.82
+      },
+      "rider_merged": {
+        "per_class": {
+          "car": {
+            "instances": 635,
+            "ap50": 0.791,
+            "ap50_95": 0.603
+          },
+          "motorcycle": {
+            "instances": 1356,
+            "ap50": 0.325,
+            "ap50_95": 0.146
+          },
+          "bus": {
+            "instances": 124,
+            "ap50": 0.475,
+            "ap50_95": 0.354
+          },
+          "truck": {
+            "instances": 251,
+            "ap50": 0.483,
+            "ap50_95": 0.333
+          }
+        },
+        "map50": 0.519,
+        "map50_95": 0.359,
+        "any_vehicle_ap50": 0.557,
+        "any_vehicle_ap50_95": 0.35,
+        "recall_at_deployed_conf": 0.334,
+        "count_mae": 5.95,
+        "count_bias": -5.84,
+        "mean_vehicles_per_image": 9.82
+      },
+      "three_wheelers_seen_as": {
+        "missed": 364,
+        "car": 32,
+        "truck": 53,
+        "motorcycle": 2,
+        "bus": 19
+      },
+      "recall": {
+        "0.4": {
+          "bus": 0.46,
+          "truck": 0.394,
+          "motorcycle": 0.162,
+          "car": 0.706,
+          "three-wheeler": 0.226,
+          "van": 0.743,
+          "bicycle": 0.357,
+          "tempo-traveller": 0.688,
+          "islamabad_weighted": 0.513
+        },
+        "0.25": {
+          "bus": 0.532,
+          "truck": 0.554,
+          "motorcycle": 0.262,
+          "car": 0.809,
+          "three-wheeler": 0.428,
+          "van": 0.886,
+          "bicycle": 0.476,
+          "tempo-traveller": 0.812,
+          "islamabad_weighted": 0.619
+        },
+        "0.1": {
+          "bus": 0.685,
+          "truck": 0.717,
+          "motorcycle": 0.4,
+          "car": 0.894,
+          "three-wheeler": 0.67,
+          "van": 0.943,
+          "bicycle": 0.619,
+          "tempo-traveller": 0.906,
+          "islamabad_weighted": 0.727
+        }
+      }
+    }
+  }
+}
