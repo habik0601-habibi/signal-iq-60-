@@ -27,6 +27,18 @@ from signal_iq.config import (
 logger = logging.getLogger(__name__)
 
 
+def resolve_device(device: str) -> str:
+    """``"auto"`` -> ``"cuda:0"`` when PyTorch sees a GPU, else ``"cpu"``; anything else is returned unchanged."""
+    if device != "auto":
+        return device
+    try:
+        import torch
+
+        return "cuda:0" if torch.cuda.is_available() else "cpu"
+    except ImportError:
+        return "cpu"
+
+
 class VehicleDetector:
     """
     Wraps a YOLOv8 model to detect vehicles in a single image frame.
@@ -53,7 +65,7 @@ class VehicleDetector:
         self.model_path = model_path
         self.confidence = confidence
         self.iou = iou
-        self.device = device
+        self.device = resolve_device(device)
         self._model: Any = None
         self._load_model()
 

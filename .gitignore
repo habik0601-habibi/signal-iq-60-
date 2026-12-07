@@ -39,3 +39,6 @@ signal_iq/data/settings.json
 signal_iq/data/label_frames/
 signal_iq/data/bmd45_subset/
 signal_iq/models/checkpoints/
+signal_iq/data/bmd45_train/
+signal_iq/data/bmd45_yolo/
+signal_iq/runs/

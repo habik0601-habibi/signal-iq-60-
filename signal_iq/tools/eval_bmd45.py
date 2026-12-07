@@ -49,8 +49,7 @@ BMD_TO_COCO = {
 }
 IGNORED = {"three-wheeler", "bicycle", "van", "tempo-traveller", "other"}
 SCORED = ["car", "motorcycle", "bus", "truck"]
-COCO_IDS = {0: "person", 1: "bicycle", 2: "car", 3: "motorcycle", 5: "bus", 7: "truck"}
-VEHICLES = {"bicycle", "car", "motorcycle", "bus", "truck"}
+VEHICLES = {"bicycle", "car", "motorcycle", "bus", "truck", "rickshaw"}   # rickshaw: fine-tuned model only
 THRESHOLDS = [round(0.5 + 0.05 * k, 2) for k in range(10)]
 
 
@@ -87,18 +86,22 @@ def merge_riders(dets: list[dict]) -> list[dict]:
     return out
 
 
-def run_model(weights: str, imgsz: int, data: Path, files: list[str]) -> tuple[dict[str, list[dict]], float]:
+def run_model(weights: str, imgsz: int, data: Path, files: list[str],
+              device: str = "cpu") -> tuple[dict[str, list[dict]], float]:
+    """Predictions for every image. Works for the COCO models and for the BMD-45 fine-tuned one (own class list)."""
     from ultralytics import YOLO
 
     model = YOLO(weights)
+    names = {int(k): v.lower() for k, v in model.names.items()}
+    keep = [k for k, v in names.items() if v in VEHICLES or v == "person"]
     preds, times = {}, []
     for f in files:
         frame = cv2.imread(str(data / f))
         t0 = time.perf_counter()
-        r = model.predict(frame, conf=0.001, iou=0.45, imgsz=imgsz, classes=list(COCO_IDS), verbose=False,
-                          device="cpu", max_det=300)[0]
+        r = model.predict(frame, conf=0.001, iou=0.45, imgsz=imgsz, classes=keep, verbose=False,
+                          device=device, max_det=300)[0]
         times.append((time.perf_counter() - t0) * 1000)
-        preds[f] = [{"class_name": COCO_IDS[int(c)], "confidence": float(s), "bbox": b}
+        preds[f] = [{"class_name": names[int(c)], "confidence": float(s), "bbox": b}
                     for b, c, s in zip(r.boxes.xyxy.tolist(), r.boxes.cls.tolist(), r.boxes.conf.tolist())]
     return preds, float(np.mean(times[1:] or times))
 
@@ -198,7 +201,9 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data", default=str(PKG / "data" / "bmd45_subset"))
     ap.add_argument("--configs", nargs="*", default=["yolov8n.pt:640", "yolov8m.pt:640", "yolov8n.pt:1280"],
-                    help="weights:imgsz pairs")
+                    help="weights:imgsz pairs (weights relative to signal_iq/)")
+    ap.add_argument("--device", default="cpu", help="cpu, or 0 for the GPU (latency column then is GPU time)")
+    ap.add_argument("--tag", default="", help="suffix for the output files, e.g. _finetuned")
     args = ap.parse_args()
 
     data = Path(args.data)
@@ -209,7 +214,7 @@ def main() -> None:
     results = {"images": len(files), "labels": dict(labels.most_common()), "models": {}}
     for cfg in args.configs:
         weights, imgsz = cfg.split(":")
-        preds, ms = run_model(str(PKG / weights), int(imgsz), data, files)
+        preds, ms = run_model(str(PKG / weights), int(imgsz), data, files, args.device)
         res = {"latency_ms": round(ms, 1), "plain": score(preds, gts, False), "rider_merged": score(preds, gts, True),
                "three_wheelers_seen_as": three_wheeler_labels(preds, gts),
                "recall": {str(c): class_recall(preds, gts, c) for c in (YOLO_CONFIDENCE_THRESHOLD, 0.25, 0.10)}}
@@ -220,16 +225,19 @@ def main() -> None:
     lines = [
         f"# Detector check on BMD-45 ({time.strftime('%Y-%m-%d')})",
         "",
-        f"Pretrained COCO YOLOv8 (no fine-tuning) on {results['images']} randomly chosen BMD-45 validation images "
+        f"YOLOv8 models on {results['images']} randomly chosen BMD-45 validation images "
         f"(Bengaluru Safe City CCTV, 1920x1080), {sum(labels.values())} labelled vehicles "
         f"({results['models'][args.configs[0]]['plain']['mean_vehicles_per_image']} per image).",
-        "Dataset: BMD-45, CC BY 4.0, Sharma et al., CVPR Findings 2026.",
+        "Dataset: BMD-45, CC BY 4.0, Sharma et al., CVPR Findings 2026. "
+        "yolov8n / yolov8m = pretrained COCO weights; models/yolov8n_bmd45 = yolov8n fine-tuned on BMD-45 training "
+        "images (tools/finetune_bmd45.py; the validation images scored here were never used for training).",
         "",
         "Labels in the subset: " + ", ".join(f"{k} {v}" for k, v in labels.most_common()) + ".",
         "",
         "## Summary",
         "",
-        "| Model @ input size | mAP@0.5 (4 classes) | mAP@0.5:0.95 | Any-vehicle AP@0.5 | Recall at conf 0.40 | Count error per image (MAE / bias) | ms per image (CPU) |",
+        "| Model @ input size | mAP@0.5 (4 classes) | mAP@0.5:0.95 | Any-vehicle AP@0.5 | Recall at conf 0.40 | Count error per image (MAE / bias) | "
+        f"ms per image ({'CPU' if args.device == 'cpu' else 'GPU'}) |",
         "|---|---|---|---|---|---|---|",
     ]
     for cfg, r in results["models"].items():
@@ -272,9 +280,9 @@ def main() -> None:
     ]
     out = Path(RESULTS_DIR)
     stamp = time.strftime("%Y%m%d_%H%M%S")
-    (out / f"detector_bmd45_{stamp}.md").write_text("\n".join(lines) + "\n")
-    (out / f"detector_bmd45_{stamp}.json").write_text(json.dumps(results, indent=2))
-    (out / "detector_bmd45_latest.md").write_text("\n".join(lines) + "\n")
+    (out / f"detector_bmd45{args.tag}_{stamp}.md").write_text("\n".join(lines) + "\n")
+    (out / f"detector_bmd45{args.tag}_{stamp}.json").write_text(json.dumps(results, indent=2))
+    (out / f"detector_bmd45{args.tag}_latest.md").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
 
 

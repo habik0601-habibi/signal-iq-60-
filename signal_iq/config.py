@@ -11,10 +11,11 @@ All magic numbers across the project reference this module.
 YOLO_MODEL_PATH: str = "yolov8m.pt"           # YOLOv8 medium weights
 YOLO_CONFIDENCE_THRESHOLD: float = 0.40       # Minimum detection confidence
 YOLO_IOU_THRESHOLD: float = 0.45             # NMS IoU threshold
-YOLO_DEVICE: str = "cpu"                      # "cpu" or "cuda" or "mps"
+YOLO_DEVICE: str = "auto"                     # "auto" (GPU if PyTorch sees one, else CPU), "cpu", "cuda", "mps"
 
 VEHICLE_CLASSES: list[str] = [
-    "car", "truck", "bus", "motorcycle", "bicycle"
+    "car", "truck", "bus", "motorcycle", "bicycle",
+    "rickshaw",   # only the BMD-45 fine-tuned model has this class (auto-rickshaw / qingqi)
 ]
 
 # ---------------------------------------------------------------------------

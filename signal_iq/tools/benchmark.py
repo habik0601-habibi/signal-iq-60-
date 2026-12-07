@@ -27,8 +27,10 @@ import cv2
 import numpy as np
 
 from signal_iq.config import RESULTS_DIR, RL_MODEL_PATH, YOLO_DEVICE
+from signal_iq.detection.detector import resolve_device
 
 PKG = Path(__file__).resolve().parents[1]
+DEVICE = resolve_device(YOLO_DEVICE)
 CLIPS = [PKG / "videos" / f"road_{d}.mp4" for d in ("north", "east", "south", "west")]
 
 
@@ -56,14 +58,14 @@ def bench_yolo(weights: str, imgs: list[np.ndarray], track: bool) -> dict:
 
     model = YOLO(weights)
     for f in imgs[:3]:                      # warm-up
-        model.predict(f, verbose=False, device=YOLO_DEVICE)
+        model.predict(f, verbose=False, device=DEVICE)
     times = []
     for f in imgs:
         t = time.perf_counter()
         if track:
-            model.track(f, persist=True, tracker="bytetrack.yaml", verbose=False, device=YOLO_DEVICE)
+            model.track(f, persist=True, tracker="bytetrack.yaml", verbose=False, device=DEVICE)
         else:
-            model.predict(f, verbose=False, device=YOLO_DEVICE)
+            model.predict(f, verbose=False, device=DEVICE)
         times.append((time.perf_counter() - t) * 1000)
     s = stats(times)
     s["fps"] = round(1000 / s["mean_ms"], 1)
@@ -151,7 +153,7 @@ def main() -> None:
     import torch
 
     res: dict = {"machine": {"cpu": platform.processor(), "python": platform.python_version(),
-                             "torch": torch.__version__, "cuda": torch.cuda.is_available(), "device": YOLO_DEVICE}}
+                             "torch": torch.__version__, "cuda": torch.cuda.is_available(), "device": DEVICE}}
     res["rl_decision"] = bench_rl(args.decisions)          # first: libsumo must load before sqlite3
     print("RL", res["rl_decision"], flush=True)
     imgs = frames(args.frames)
@@ -181,7 +183,7 @@ def main() -> None:
         "|---|---|---|---|---|",
         *[f"| {k.split()[0]} | {k.split()[1]} | {v['mean_ms']} | {v['p95_ms']} | {v['fps']} |" for k, v in y.items()],
         "",
-        "SRS PER-01 asks for 10 FPS on an RTX 3060 GPU; these numbers are CPU-only.",
+        "SRS PER-01 asks for 10 FPS on an RTX 3060 GPU.",
         "",
         "## Edge perception cycle (four feeds, two frames each, ByteTrack, yolov8n)",
         "",
