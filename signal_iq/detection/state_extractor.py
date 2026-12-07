@@ -11,9 +11,18 @@ from __future__ import annotations
 
 import logging
 
-from signal_iq.config import MAX_VEHICLES_PER_LANE, STOP_LINE_RATIO
+from signal_iq.config import DENSITY_HIGH_AT, DENSITY_MEDIUM_AT, MAX_VEHICLES_PER_LANE, STOP_LINE_RATIO
 
 logger = logging.getLogger(__name__)
+
+
+def density_level(count: float) -> str:
+    """Low / Medium / High label for the vehicles in one approach's camera zone (FR-10)."""
+    if count >= DENSITY_HIGH_AT:
+        return "High"
+    if count >= DENSITY_MEDIUM_AT:
+        return "Medium"
+    return "Low"
 
 
 def _bbox_bottom_y(bbox: list[int]) -> int:

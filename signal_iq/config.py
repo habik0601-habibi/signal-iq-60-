@@ -28,6 +28,10 @@ STOP_LINE_RATIO: float = 0.85   # Fraction of lane height where stop line sits
 # State extraction
 # ---------------------------------------------------------------------------
 MAX_VEHICLES_PER_LANE: int = 20   # Used for density normalisation
+# Density label per approach from the vehicle count in its camera zone (80 m, two
+# lanes holds ~20-23 vehicles; the SRS 10/25 thresholds assumed a longer ROI).
+DENSITY_MEDIUM_AT: int = 8
+DENSITY_HIGH_AT: int = 15
 
 # ---------------------------------------------------------------------------
 # Signal timing (seconds)
@@ -51,6 +55,11 @@ EMERGENCY_CLASS: str = "emergency"
 EMERGENCY_CONFIDENCE_THRESHOLD: float = 0.85
 EMERGENCY_CONSECUTIVE_FRAMES: int = 3        # Frames needed to trigger override
 EMERGENCY_GREEN_DURATION: int = 30           # Seconds granted to emergency lane
+# Detector classes treated as emergency vehicles.  The pretrained COCO model has
+# none of these; a model fine-tuned with any of them triggers priority automatically.
+EMERGENCY_CLASSES: list[str] = ["emergency", "ambulance", "fire_truck", "fire truck", "police"]
+EMERGENCY_MIN_GREEN: int = 10                # Emergency green lasts at least this long ...
+EMERGENCY_CLEAR_AFTER: int = 3               # ... then ends once the vehicle is unseen this many seconds
 
 # ---------------------------------------------------------------------------
 # Simulation (Pygame)
@@ -100,6 +109,38 @@ SUMO_WARMUP_S: int = 90               # Unrecorded seconds before each episode's
 INTERSECTION_ID: str = "int-001"
 SERVER_URL: str = "http://localhost:8000"
 EDGE_OFFLINE_AFTER: float = 5.0       # Seconds without a report before edge is "offline"
+CAMERA_RECONNECT_S: float = 5.0       # Retry interval for a lost live camera (FR-01: within 30 s)
+
+# ---------------------------------------------------------------------------
+# Data logging and alerts (central server)
+# ---------------------------------------------------------------------------
+DATA_DIR: str = str(_PKG_ROOT / "data")
+DB_PATH: str = str(_PKG_ROOT / "data" / "signal_iq.db")
+DB_SAMPLE_EVERY_S: float = 5.0        # One stored row per approach every this many seconds
+CONGESTION_QUEUE: int = 12            # Stopped vehicles on one approach that count as congestion ...
+CONGESTION_HOLD_S: float = 30.0       # ... when it lasts this long
+
+# ---------------------------------------------------------------------------
+# Dashboard login (role-based access)
+# ---------------------------------------------------------------------------
+AUTH_ENABLED: bool = True
+USERS_PATH: str = str(_PKG_ROOT / "data" / "users.json")
+SECRET_PATH: str = str(_PKG_ROOT / "data" / "secret.key")
+TOKEN_HOURS: float = 12.0
+ROLES: list[str] = ["viewer", "operator", "admin"]   # each role can do everything the previous one can
+# Demo accounts created on first start when data/users.json does not exist.
+# Change them (python -m signal_iq.tools.users) before any real deployment.
+DEFAULT_USERS: dict[str, tuple[str, str]] = {
+    "admin": ("signaliq-admin", "admin"),
+    "operator": ("signaliq-operator", "operator"),
+    "viewer": ("signaliq-viewer", "viewer"),
+}
+
+# ---------------------------------------------------------------------------
+# RL model checkpoints
+# ---------------------------------------------------------------------------
+CHECKPOINT_DIR: str = str(_PKG_ROOT / "models" / "checkpoints")
+CHECKPOINTS_KEPT: int = 3
 
 # ---------------------------------------------------------------------------
 # Arduino signal controller (serial)

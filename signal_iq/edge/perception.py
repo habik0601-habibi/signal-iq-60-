@@ -26,7 +26,12 @@ from typing import Optional
 import cv2
 import numpy as np
 
-from signal_iq.config import RL_NUM_LANES
+from signal_iq.config import (
+    CAMERA_RECONNECT_S,
+    EMERGENCY_CLASSES,
+    EMERGENCY_CONFIDENCE_THRESHOLD,
+    RL_NUM_LANES,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +55,14 @@ class Perception(ABC):
         """Latest annotated JPEG per approach, base64, for the dashboard."""
         return {}
 
+    def emergencies(self) -> list[float]:
+        """Highest emergency-vehicle confidence seen on each approach in the last observation (0 = none)."""
+        return [0.0] * RL_NUM_LANES
+
+    def camera_status(self) -> Optional[list[bool]]:
+        """Whether each approach's camera is delivering frames (None when there are no cameras)."""
+        return None
+
     def close(self) -> None:
         pass
 
@@ -60,27 +73,69 @@ class Perception(ABC):
 
 
 class FrameSource:
-    """A camera index, RTSP/HTTP URL, or video file (looped, played in real time)."""
+    """
+    A camera index, RTSP/HTTP URL, or video file (looped, played in real time).
 
-    def __init__(self, src: str) -> None:
+    A live camera that stops delivering frames is marked disconnected and
+    reopened every ``CAMERA_RECONNECT_S`` seconds; the edge keeps running on the
+    last good measurement meanwhile.  A live camera that is down at start-up is
+    retried the same way instead of stopping the edge.  A file that cannot be
+    opened is a configuration error and raises.
+    """
+
+    LOST_AFTER_FAILS = 3
+
+    def __init__(self, src: str, opener=cv2.VideoCapture) -> None:
         self.src = src
         self.live = src.isdigit() or "://" in src
-        self.cap = cv2.VideoCapture(int(src) if src.isdigit() else src)
-        if not self.cap.isOpened():
+        self._opener = opener
+        self.connected = False
+        self._fails = 0
+        self._last_try = time.monotonic()
+        self.cap = self._open()
+        if not self.connected and not self.live:
             raise RuntimeError(f"Cannot open video source '{src}'")
-        if self.live:
-            self.cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
-        self.fps = self.cap.get(cv2.CAP_PROP_FPS) or 25.0
-        self.total = int(self.cap.get(cv2.CAP_PROP_FRAME_COUNT)) or 0
+        if not self.connected:
+            logger.warning("Camera '%s' unavailable at start - retrying every %.0f s.", src, CAMERA_RECONNECT_S)
+        self.fps = (self.cap.get(cv2.CAP_PROP_FPS) if self.connected else 0) or 25.0
+        self.total = int(self.cap.get(cv2.CAP_PROP_FRAME_COUNT)) if self.connected else 0
         self.t0 = time.monotonic()
         self.pos = -1
 
+    def _open(self):
+        cap = self._opener(int(self.src) if self.src.isdigit() else self.src)
+        self.connected = bool(cap.isOpened())
+        if self.connected and self.live:
+            cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+        return cap
+
+    def _read_live(self) -> Optional[np.ndarray]:
+        if not self.connected:
+            if time.monotonic() - self._last_try < CAMERA_RECONNECT_S:
+                return None
+            self._last_try = time.monotonic()
+            self.cap.release()
+            self.cap = self._open()
+            if not self.connected:
+                return None
+            logger.info("Camera '%s' reconnected.", self.src)
+            self._fails = 0
+        for _ in range(4):        # drop buffered frames so we always see "now"
+            self.cap.grab()
+        ok, frame = self.cap.retrieve()
+        if ok:
+            self._fails = 0
+            return frame
+        self._fails += 1
+        if self._fails >= self.LOST_AFTER_FAILS:
+            logger.warning("Camera '%s' lost - reconnecting.", self.src)
+            self.connected = False
+            self._last_try = time.monotonic()
+        return None
+
     def read(self) -> Optional[np.ndarray]:
         if self.live:
-            for _ in range(4):        # drop buffered frames so we always see "now"
-                self.cap.grab()
-            ok, frame = self.cap.retrieve()
-            return frame if ok else None
+            return self._read_live()
         target = int((time.monotonic() - self.t0) * self.fps) % max(self.total, 1)
         if target < self.pos or target - self.pos > 60:
             self.cap.set(cv2.CAP_PROP_POS_FRAMES, target)
@@ -152,12 +207,12 @@ class VideoPerception(Perception):
         self._frames: dict[str, str] = {}
         self._last = ([0.0] * RL_NUM_LANES, [0.0] * RL_NUM_LANES)
 
-    def _boxes(self, frame: Optional[np.ndarray]) -> list[list[int]]:
-        return [] if frame is None else [d["bbox"] for d in self.detector.detect(frame)]
+    def _detect(self, frame: Optional[np.ndarray]) -> list[dict]:
+        return [] if frame is None else self.detector.detect(frame)
 
     def observe(self) -> tuple[list[float], list[float]]:
-        first = [self._boxes(feed.read()) for feed in self.feeds]
-        counts, queues = [], []
+        first = [[d["bbox"] for d in self._detect(feed.read())] for feed in self.feeds]
+        counts, queues, emergency = [], [], [0.0] * RL_NUM_LANES
         for i, feed in enumerate(self.feeds):
             frame = feed.read_after(self.PAIR_GAP_S)
             if frame is None:
@@ -165,16 +220,27 @@ class VideoPerception(Perception):
                 counts.append(self._last[0][i])
                 queues.append(self._last[1][i])
                 continue
-            boxes = self._boxes(frame)
+            dets = self._detect(frame)
+            boxes = [d["bbox"] for d in dets]
             counts.append(float(len(boxes)))
             queues.append(float(count_stopped(first[i], boxes)))
+            emergency[i] = max((d["confidence"] for d in dets
+                                if d.get("class_name", "").lower() in EMERGENCY_CLASSES
+                                and d["confidence"] >= EMERGENCY_CONFIDENCE_THRESHOLD), default=0.0)
             if self.send_frames:
                 self._frames[f"lane_{i}"] = _annotate(frame, boxes, len(boxes), int(queues[-1]))
         self._last = (list(counts), list(queues))
+        self._emergency = emergency
         return counts, queues
 
     def frames(self) -> dict[str, str]:
         return self._frames
+
+    def emergencies(self) -> list[float]:
+        return list(getattr(self, "_emergency", [0.0] * RL_NUM_LANES))
+
+    def camera_status(self) -> Optional[list[bool]]:
+        return [f.connected for f in self.feeds]
 
     def close(self) -> None:
         for f in self.feeds:
@@ -203,7 +269,8 @@ class SumoPerception(Perception):
     mode = "simulation"
     source = "SUMO"
 
-    def __init__(self, profile_name: str, executor, gui: bool = False, seed: int = 0) -> None:
+    def __init__(self, profile_name: str, executor, gui: bool = False, seed: int = 0,
+                 emergency_every: int = 0) -> None:
         from signal_iq.rl.demand import load_profiles
         from signal_iq.sumo.sumo_sim import SumoSim
 
@@ -213,7 +280,7 @@ class SumoPerception(Perception):
         self.profile = profiles[profile_name]
         self.source = f"SUMO ({profile_name})"
         self.sim = SumoSim(self.profile, np.random.default_rng(seed), duration=6 * 3600,
-                           gui=gui, collect_metrics=False)
+                           gui=gui, collect_metrics=False, emergency_every=emergency_every)
         self.sim.start()
         self.sim.warmup(executor)
         self._metrics: Optional[list[dict]] = None
@@ -227,6 +294,10 @@ class SumoPerception(Perception):
 
     def lane_metrics(self) -> Optional[list[dict]]:
         return self._metrics
+
+    def emergencies(self) -> list[float]:
+        # SUMO knows each vehicle's type, standing in for a detector trained on emergency vehicles.
+        return [1.0 if seen else 0.0 for seen in self.sim.emergency_in_zone()]
 
     def close(self) -> None:
         self.sim.close()

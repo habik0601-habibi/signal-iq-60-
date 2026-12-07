@@ -30,3 +30,10 @@ Thumbs.db
 .DS_Store
 .vscode/
 .idea/
+
+# Server runtime data (traffic log, accounts, token key) and model checkpoints
+signal_iq/data/signal_iq.db*
+signal_iq/data/users.json
+signal_iq/data/secret.key
+signal_iq/data/label_frames/
+signal_iq/models/checkpoints/

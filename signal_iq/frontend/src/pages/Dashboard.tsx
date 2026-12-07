@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Activity, Clock, ActivitySquare, MapPin, Video, Navigation } from 'lucide-react';
+import { Activity, Clock, ActivitySquare, MapPin, Video, Navigation, AlertTriangle } from 'lucide-react';
 import { intersections, Intersection, EDGE_INTERSECTION_ID } from '../data/intersections';
 import { getMetrics, getIntersections } from '../api/client';
 
@@ -85,6 +85,11 @@ export default function Dashboard({ onSelect }: Props) {
               <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <Video size={16} color="var(--neon-blue)" /> {intersection.cameras} Cameras Active
               </span>
+              {edges[intersection.id]?.online && edges[intersection.id]?.alerts > 0 && (
+                <span style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--neon-orange)' }}>
+                  <AlertTriangle size={16} /> {edges[intersection.id].alerts} active alert{edges[intersection.id].alerts > 1 ? 's' : ''}
+                </span>
+              )}
             </div>
           </div>
         ))}

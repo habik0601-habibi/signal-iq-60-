@@ -242,3 +242,174 @@ code, .monospace {
 .signal-state-row:last-child {
   border-bottom: none;
 }
+
+/* ---- Sign-in, navigation, alerts, analytics (100 % additions) ---- */
+.field-label {
+  color: var(--text-secondary);
+  font-size: 13px;
+  margin-bottom: -8px;
+}
+
+.text-input, .select-input {
+  background: var(--bg-dark);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 15px;
+  font-family: inherit;
+}
+
+.text-input:focus, .select-input:focus {
+  outline: none;
+  border-color: var(--neon-blue);
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2);
+}
+
+.select-input { padding: 8px 10px; font-size: 14px; }
+
+.notice {
+  font-size: 13px;
+  padding: 8px 10px;
+  border-radius: 6px;
+}
+.notice-good { color: var(--neon-green); background: rgba(34, 197, 94, 0.1); }
+.notice-bad { color: var(--neon-red); background: rgba(239, 68, 68, 0.1); }
+
+.top-bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: rgba(15, 23, 42, 0.92);
+  backdrop-filter: blur(6px);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.top-bar-inner {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 10px 24px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.nav-tab {
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 500;
+  padding: 6px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: inherit;
+}
+.nav-tab:hover { color: var(--text-primary); background: rgba(255, 255, 255, 0.04); }
+.nav-tab.active { color: var(--neon-blue); background: rgba(56, 189, 248, 0.1); }
+
+.alert-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+.alert-critical { background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.5); color: #fecaca; }
+.alert-warning { background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.45); color: #fde68a; }
+
+.density-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  letter-spacing: 0.3px;
+}
+.density-Low { background: rgba(34, 197, 94, 0.18); color: var(--neon-green); }
+.density-Medium { background: rgba(245, 158, 11, 0.18); color: var(--neon-orange); }
+.density-High { background: rgba(239, 68, 68, 0.2); color: var(--neon-red); }
+
+.btn-emergency {
+  background: rgba(239, 68, 68, 0.15);
+  border: 1px solid var(--neon-red);
+  color: #fecaca;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-family: inherit;
+}
+.btn-emergency:hover { background: var(--neon-red); color: white; }
+
+button:disabled { cursor: not-allowed; }
+
+.event-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.event-table th {
+  text-align: left;
+  color: var(--text-secondary);
+  font-weight: 500;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-color);
+}
+.event-table td {
+  padding: 7px 8px;
+  border-bottom: 1px solid rgba(51, 65, 85, 0.5);
+  vertical-align: top;
+}
+.event-table tr:last-child td { border-bottom: none; }
+
+.kind-tag {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: rgba(148, 163, 184, 0.12);
+  white-space: nowrap;
+}
+.kind-emergency { background: rgba(239, 68, 68, 0.18); color: #fecaca; }
+.kind-override { background: rgba(245, 158, 11, 0.16); color: #fde68a; }
+.kind-alert { background: rgba(245, 158, 11, 0.12); color: var(--neon-orange); }
+.kind-system { background: rgba(56, 189, 248, 0.12); color: var(--neon-blue); }
+
+.chart-card h2 { font-size: 16px; font-weight: 600; margin-bottom: 12px; }
+
+.detail-grid {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 32px;
+}
+@media (max-width: 1100px) {
+  .detail-grid { grid-template-columns: 1fr; }
+}
+
+@media print {
+  .top-bar, .no-print { display: none !important; }
+  body { background: white; color: black; }
+  .glass-card { box-shadow: none; border-color: #ccc; background: white; break-inside: avoid; }
+}
+
+.density-corner {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  white-space: nowrap;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid currentColor;
+}

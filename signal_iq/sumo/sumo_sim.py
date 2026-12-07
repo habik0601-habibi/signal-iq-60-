@@ -36,12 +36,29 @@ TURN_RATIOS = {"straight": 0.6, "right": 0.2, "left": 0.2}
 SLICE_S = 300
 _ids = itertools.count()
 
-VTYPES = """  <vTypeDistribution id="mix">
-    <vType id="car" vClass="passenger" length="4.5" probability="0.65"/>
-    <vType id="moto" vClass="motorcycle" length="2.2" maxSpeed="16" probability="0.22"/>
-    <vType id="bus" vClass="bus" length="11" probability="0.05"/>
-    <vType id="truck" vClass="truck" length="9" probability="0.08"/>
-  </vTypeDistribution>"""
+DEFAULT_MIX = {"car": 0.65, "moto": 0.22, "bus": 0.05, "truck": 0.08}
+_VTYPE_ATTRS = {
+    "car": 'vClass="passenger" length="4.5"',
+    "moto": 'vClass="motorcycle" length="2.2" maxSpeed="16"',
+    "bus": 'vClass="bus" length="11"',
+    "truck": 'vClass="truck" length="9"',
+}
+
+
+def vtypes_xml(mix: dict[str, float] | None = None) -> str:
+    """The ``mix`` vehicle distribution; ``mix`` overrides the default shares (keys car/moto/bus/truck)."""
+    mix = mix or DEFAULT_MIX
+    unknown = set(mix) - set(_VTYPE_ATTRS)
+    if unknown:
+        raise ValueError(f"Unknown vehicle types in mix: {sorted(unknown)}")
+    rows = [f'    <vType id="{k}" {_VTYPE_ATTRS[k]} probability="{v:g}"/>' for k, v in mix.items() if v > 0]
+    return "\n".join(['  <vTypeDistribution id="mix">', *rows, "  </vTypeDistribution>"])
+
+
+VTYPES = vtypes_xml()
+# Only written when emergency vehicles are enabled, so training/evaluation route files are unchanged.
+EMERGENCY_VTYPE = ('  <vType id="emergency" vClass="emergency" length="6" color="1,0,0" '
+                   'guiShape="emergency" speedFactor="1.3"/>')
 
 
 def _destinations(i: int) -> dict[str, int]:
@@ -66,8 +83,11 @@ class SumoSim:
         gui: bool = False,
         collect_metrics: bool = True,
         intensity_jitter: float = 0.2,
+        emergency_every: int = 0,
     ) -> None:
         self.profile = profile
+        self.emergency_every = emergency_every     # seconds between injected emergency vehicles (0 = none)
+        self._ev_count = 0
         self.rng = rng
         self.duration = duration
         self.gui = gui
@@ -96,7 +116,9 @@ class SumoSim:
         total = SUMO_WARMUP_S + self.duration
         scale = self.rng.uniform(1 - self.intensity_jitter, 1 + self.intensity_jitter, RL_NUM_LANES)
         drift = np.ones(RL_NUM_LANES)
-        lines = ["<routes>", VTYPES]
+        lines = ["<routes>", vtypes_xml(getattr(self.profile, "vehicle_mix", None))]
+        if self.emergency_every:
+            lines.append(EMERGENCY_VTYPE)
         flows = []
         for k, begin in enumerate(range(0, total, SLICE_S)):
             end = min(begin + SLICE_S, total)
@@ -166,6 +188,8 @@ class SumoSim:
         self._sumo.simulationStep()
 
     def step(self, lights: tuple[str, ...]) -> None:
+        if self.emergency_every and self.t % self.emergency_every == self.emergency_every // 2:
+            self._add_emergency_vehicle()
         self._advance(lights)
         self.t += 1
         self._arrived += self._sumo.simulation.getArrivedNumber()
@@ -182,6 +206,22 @@ class SumoSim:
     def queues(self) -> list[float]:
         la = self._sumo.lanearea
         return [float(sum(la.getLastStepHaltingNumber(d) for d in dets)) for dets in self._lane_ids]
+
+    def _add_emergency_vehicle(self) -> None:
+        """Send one ambulance in from a random approach, straight through the junction."""
+        i = int(self.rng.integers(0, RL_NUM_LANES))
+        self._ev_count += 1
+        rid, vid = f"ev_route_{self._ev_count}", f"ambulance_{self._ev_count}"
+        self._sumo.route.add(rid, [APPROACH_EDGES[i], OUT_EDGES[_destinations(i)["straight"]]])
+        self._sumo.vehicle.add(vid, rid, typeID="emergency", departLane="best", departSpeed="max")
+
+    def emergency_in_zone(self) -> list[bool]:
+        """Whether an emergency vehicle is inside each approach's camera zone."""
+        if not self.emergency_every:
+            return [False] * len(self._lane_ids)
+        la, veh = self._sumo.lanearea, self._sumo.vehicle
+        return [any(veh.getTypeID(v) == "emergency" for d in dets for v in la.getLastStepVehicleIDs(d))
+                for dets in self._lane_ids]
 
     def reward_queues(self) -> list[float]:
         e = self._sumo.edge

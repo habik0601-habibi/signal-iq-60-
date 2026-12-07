@@ -16,6 +16,7 @@ from typing import Any
 import numpy as np
 
 from signal_iq.config import (
+    EMERGENCY_CLASSES,
     VEHICLE_CLASSES,
     YOLO_CONFIDENCE_THRESHOLD,
     YOLO_DEVICE,
@@ -75,8 +76,9 @@ class VehicleDetector:
             ) from exc
 
     def _is_vehicle(self, class_name: str) -> bool:
-        """Return ``True`` if *class_name* is a recognised vehicle class."""
-        return class_name.lower() in VEHICLE_CLASSES
+        """Return ``True`` if *class_name* is a recognised vehicle class (emergency classes included)."""
+        name = class_name.lower()
+        return name in VEHICLE_CLASSES or name in EMERGENCY_CLASSES
 
     # ------------------------------------------------------------------
     # Public API

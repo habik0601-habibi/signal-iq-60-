@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import os
+from typing import Optional
 
 from signal_iq.config import RL_MODEL_PATH
 from signal_iq.rl.baselines import ActuatedPolicy
@@ -42,6 +43,14 @@ class RLPolicy:
     @property
     def using_rl(self) -> bool:
         return self._model is not None
+
+    def info(self) -> Optional[dict]:
+        """Fingerprint of the loaded model, reported to the dashboard (None on the fallback)."""
+        if self._model is None:
+            return None
+        from signal_iq.rl.model_registry import fingerprint
+
+        return fingerprint(self.model_path)
 
     def reset(self) -> None:
         self._fallback.reset()

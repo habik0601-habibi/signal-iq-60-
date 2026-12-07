@@ -1,11 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, MapPin, Video, AlertTriangle, ShieldAlert, Cpu, Radio, Play } from 'lucide-react';
+import { ArrowLeft, MapPin, Video, AlertTriangle, ShieldAlert, Cpu, Radio, Play, Siren, ListChecks, CircleAlert } from 'lucide-react';
 import { Intersection, EDGE_INTERSECTION_ID, APPROACHES } from '../data/intersections';
-import { connectWebSocket, overrideLane, holdAllRed, releaseToAI, frameUrl } from '../api/client';
+import {
+  connectWebSocket, overrideLane, holdAllRed, releaseToAI, frameUrl, requestEmergency, clearEmergency,
+  getEvents, canOperate, Session,
+} from '../api/client';
 import AerialView from '../components/AerialView';
+import EventLog from '../components/EventLog';
 
 interface Props {
   intersection: Intersection;
+  session: Session;
   onBack: () => void;
 }
 
@@ -34,41 +39,58 @@ const POLICY_TEXT: Record<string, string> = {
   fixed_time: 'Fixed-time',
 };
 
-export default function IntersectionDetail({ intersection, onBack }: Props) {
+export default function IntersectionDetail({ intersection, session, onBack }: Props) {
   const [liveData, setLiveData] = useState<any>(null);
   const [notice, setNotice] = useState<{ text: string; ok: boolean } | null>(null);
+  const [events, setEvents] = useState<any[]>([]);
+  const [evLane, setEvLane] = useState('lane_0');
+  const isEdgeSite = intersection.id === EDGE_INTERSECTION_ID;
 
   useEffect(() => {
     const ws = connectWebSocket((data) => setLiveData(data));
     return () => ws.close();
   }, []);
 
+  useEffect(() => {
+    if (!isEdgeSite) return;
+    const poll = () => getEvents(12).then(setEvents).catch(() => {});
+    poll();
+    const id = setInterval(poll, 3000);
+    return () => clearInterval(id);
+  }, [isEdgeSite]);
+
   const flash = (text: string, ok: boolean) => {
     setNotice({ text, ok });
     setTimeout(() => setNotice(null), 3500);
   };
 
-  const run = async (action: () => Promise<any>, okText: string) => {
+  // Commands that take control from the AI ask for confirmation first (FR-20).
+  const run = async (action: () => Promise<any>, okText: string, confirmText?: string) => {
+    if (confirmText && !window.confirm(confirmText)) return;
     try {
       await action();
       flash(okText, true);
+      getEvents(12).then(setEvents).catch(() => {});
     } catch (err: any) {
       flash(err?.response?.data?.detail || 'Command failed', false);
     }
   };
 
-  const isEdgeSite = intersection.id === EDGE_INTERSECTION_ID;
   const edge = isEdgeSite ? liveData?.edge || {} : {};
   const online = !!edge.online;
+  const operator = canOperate(session);
   const signalState = liveData?.signal_state || {};
   const laneMetrics = liveData?.lane_metrics || {};
+  const alerts: any[] = isEdgeSite ? liveData?.alerts || [] : [];
   const roadName = (i: number) => intersection.roads[i] || APPROACHES[i];
 
   const control: string = online ? edge.control : 'offline';
+  const emergency = online ? edge.emergency : null;
   const badge = {
     ai: { cls: 'active', dot: 'signal-green', text: `Autonomous · ${POLICY_TEXT[edge.policy] || edge.policy}` },
     override: { cls: 'manual', dot: 'signal-yellow', text: 'Manual override' },
     all_red: { cls: 'offline', dot: 'signal-red', text: 'All-red hold' },
+    emergency: { cls: 'offline', dot: 'signal-red', text: 'Emergency vehicle priority' },
     offline: { cls: 'offline', dot: 'signal-red', text: 'Edge controller offline' },
   }[control] || { cls: 'offline', dot: 'signal-red', text: control };
 
@@ -117,7 +139,19 @@ export default function IntersectionDetail({ intersection, onBack }: Props) {
         )}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '32px' }}>
+      {/* Active alerts */}
+      {alerts.length > 0 && (
+        <div style={{ marginBottom: '24px' }}>
+          {alerts.map((a, k) => (
+            <div key={k} className={`alert-row ${a.level === 'critical' ? 'alert-critical' : 'alert-warning'}`}>
+              {a.kind === 'emergency' ? <Siren size={18} /> : <CircleAlert size={18} />}
+              <span>{a.text}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="detail-grid">
         {/* Left: camera feeds */}
         <div>
           <h2 style={{ fontSize: '20px', fontWeight: '600', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -138,6 +172,9 @@ export default function IntersectionDetail({ intersection, onBack }: Props) {
                   ) : (
                     <video src={`/videos/${VIDEO_FILES[i]}`} autoPlay loop muted playsInline
                       style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  )}
+                  {online && m.density_level && (
+                    <span className={`density-pill density-${m.density_level} density-corner`}>{m.density_level} density</span>
                   )}
                   <div className="camera-overlay">
                     <div>
@@ -173,6 +210,17 @@ export default function IntersectionDetail({ intersection, onBack }: Props) {
             ) : (
               <p style={{ color: 'var(--text-secondary)', fontSize: '14px' }}>
                 {online ? 'Waiting for the first decision…' : 'Decisions appear here when an edge controller is online.'}
+              </p>
+            )}
+            {online && edge.model && (
+              <p className="monospace" style={{ marginTop: '12px', fontSize: '12px', color: 'var(--text-secondary)' }}>
+                model {edge.model.file} &middot; sha {edge.model.sha} &middot; saved {edge.model.saved}
+              </p>
+            )}
+            {online && edge.last_emergency && !emergency && (
+              <p style={{ marginTop: '8px', fontSize: '12px', color: 'var(--text-secondary)' }}>
+                Last emergency: {APPROACHES[edge.last_emergency.lane]}, green held {edge.last_emergency.held_s}s
+                ({edge.last_emergency.reason}).
               </p>
             )}
             {online && edge.hardware && edge.output === 'arduino' && (
@@ -223,33 +271,83 @@ export default function IntersectionDetail({ intersection, onBack }: Props) {
               <h2 style={{ fontSize: '16px', fontWeight: '600', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <ShieldAlert size={16} color="var(--neon-red)" /> Signal Preemption Controls
               </h2>
-              {notice && (
-                <p style={{
-                  color: notice.ok ? 'var(--neon-green)' : 'var(--neon-red)', fontSize: '13px', marginBottom: '12px',
-                  background: notice.ok ? 'rgba(34,197,94,0.1)' : 'rgba(239,68,68,0.1)', padding: '8px', borderRadius: '6px',
-                }}>
-                  {notice.text}
+              {notice && <p className={`notice ${notice.ok ? 'notice-good' : 'notice-bad'}`} style={{ marginBottom: 12 }}>{notice.text}</p>}
+              {!operator && (
+                <p className="notice notice-bad" style={{ marginBottom: 12 }}>
+                  Signed in as a viewer: controls need the operator role.
                 </p>
               )}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '16px' }}>
                 {LANES.map((lane, i) => (
-                  <button key={lane} className="btn-force"
-                    onClick={() => run(() => overrideLane(lane, 30), `${APPROACHES[i]} forced green for 30 s`)}>
+                  <button key={lane} className="btn-force" disabled={!operator} style={{ opacity: operator ? 1 : 0.5 }}
+                    onClick={() => run(() => overrideLane(lane, 30), `${APPROACHES[i]} forced green for 30 s`,
+                      `Force ${APPROACHES[i]} green for 30 seconds? The AI is paused for that time.`)}>
                     Prioritize {APPROACHES[i]}
                   </button>
                 ))}
               </div>
-              <button className="btn-danger" disabled={!online} style={{ opacity: online ? 1 : 0.5, marginBottom: '8px' }}
-                onClick={() => run(holdAllRed, 'All-red hold engaged')}>
+              <button className="btn-danger" disabled={!online || !operator}
+                style={{ opacity: online && operator ? 1 : 0.5, marginBottom: '8px' }}
+                onClick={() => run(holdAllRed, 'All-red hold engaged',
+                  'Hold every approach at RED until you resume AI control?')}>
                 <AlertTriangle size={16} /> Engage All-Red Emergency Phase
               </button>
-              <button className="btn-primary" disabled={!online || control === 'ai'}
-                style={{ width: '100%', justifyContent: 'center', opacity: online && control !== 'ai' ? 1 : 0.5 }}
+              <button className="btn-primary" disabled={!online || control === 'ai' || !operator}
+                style={{ width: '100%', justifyContent: 'center', opacity: online && control !== 'ai' && operator ? 1 : 0.5 }}
                 onClick={() => run(releaseToAI, 'Control returned to the AI')}>
                 <Play size={16} /> Resume AI Control
               </button>
             </div>
           </div>
+
+          {/* Emergency vehicle priority */}
+          <div className="glass-card">
+            <h2 style={{ fontSize: '16px', fontWeight: '600', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Siren size={16} color="var(--neon-red)" /> Emergency Vehicle Priority
+            </h2>
+            {emergency ? (
+              <div>
+                <p style={{ fontSize: 14, marginBottom: 12 }}>
+                  <strong>{APPROACHES[emergency.approach]}</strong> has priority green
+                  ({emergency.source === 'detector' ? 'detected automatically' : 'requested by operator'}),
+                  held {emergency.held_s}s of at most {emergency.max_s}s.
+                </p>
+                <button className="btn-primary" disabled={!operator}
+                  style={{ width: '100%', justifyContent: 'center', opacity: operator ? 1 : 0.5 }}
+                  onClick={() => run(clearEmergency, 'Emergency priority ended', 'End emergency priority and resume the AI?')}>
+                  End emergency priority
+                </button>
+              </div>
+            ) : (
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                <p style={{ fontSize: 13, color: 'var(--text-secondary)', width: '100%' }}>
+                  An emergency vehicle seen on camera for 3 s gets green automatically. Use this when control is told
+                  about one by radio or phone.
+                </p>
+                <select className="select-input" value={evLane} onChange={(e) => setEvLane(e.target.value)}
+                  aria-label="Approach of the emergency vehicle">
+                  {LANES.map((lane, i) => <option key={lane} value={lane}>{APPROACHES[i]}</option>)}
+                </select>
+                <button className="btn-emergency" disabled={!online || !operator} style={{ flex: 1, opacity: online && operator ? 1 : 0.5 }}
+                  onClick={() => run(() => requestEmergency(evLane, 30), 'Emergency priority requested',
+                    `Give ${APPROACHES[Number(evLane.split('_')[1])]} emergency priority (up to 30 s)?`)}>
+                  <Siren size={16} /> Give priority
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Recent events */}
+          {isEdgeSite && (
+            <div className="glass-card">
+              <h2 style={{ fontSize: '16px', fontWeight: '600', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <ListChecks size={16} color="var(--neon-blue)" /> Recent Events
+              </h2>
+              <div style={{ maxHeight: 320, overflowY: 'auto' }}>
+                <EventLog events={events} />
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

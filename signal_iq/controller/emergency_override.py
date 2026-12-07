@@ -103,7 +103,7 @@ class EmergencyOverride:
         """Execute the emergency override — force green on *lane_key*."""
         lane_idx = int(lane_key.split("_")[1])
         logger.warning(
-            "🚨 EMERGENCY OVERRIDE triggered on %s for %ds!",
+            "EMERGENCY OVERRIDE triggered on %s for %ds!",
             lane_key,
             self.green_duration,
         )

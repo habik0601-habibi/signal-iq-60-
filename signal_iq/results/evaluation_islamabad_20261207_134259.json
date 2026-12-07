@@ -1,0 +1,80 @@
+{
+  "isb_peak": {
+    "fixed_time": {
+      "avg_wait": 99.37287721926614,
+      "p95_wait": 239.4375,
+      "max_wait": 301.1,
+      "throughput_vph": 1927.5,
+      "max_queue": 73.15,
+      "vehicles": 718.9
+    },
+    "rule_based": {
+      "avg_wait": 53.75939982645616,
+      "p95_wait": 138.83999999999997,
+      "max_wait": 261.75,
+      "throughput_vph": 2118.6,
+      "max_queue": 35.75,
+      "vehicles": 756.55
+    },
+    "rl": {
+      "avg_wait": 52.829926569741744,
+      "p95_wait": 139.32999999999993,
+      "max_wait": 248.85,
+      "throughput_vph": 2116.2,
+      "max_queue": 36.9,
+      "vehicles": 757.95
+    }
+  },
+  "isb_daytime": {
+    "fixed_time": {
+      "avg_wait": 38.389247739496376,
+      "p95_wait": 87.46249999999999,
+      "max_wait": 107.3,
+      "throughput_vph": 1435.35,
+      "max_queue": 23.25,
+      "vehicles": 489.25
+    },
+    "rule_based": {
+      "avg_wait": 16.822175292679315,
+      "p95_wait": 50.139999999999986,
+      "max_wait": 121.0,
+      "throughput_vph": 1477.8,
+      "max_queue": 11.1,
+      "vehicles": 489.25
+    },
+    "rl": {
+      "avg_wait": 16.599859271466418,
+      "p95_wait": 50.664999999999985,
+      "max_wait": 117.25,
+      "throughput_vph": 1477.5,
+      "max_queue": 11.1,
+      "vehicles": 489.25
+    }
+  },
+  "isb_light": {
+    "fixed_time": {
+      "avg_wait": 33.35834207478403,
+      "p95_wait": 83.57249999999998,
+      "max_wait": 91.3,
+      "throughput_vph": 601.95,
+      "max_queue": 10.95,
+      "vehicles": 206.25
+    },
+    "rule_based": {
+      "avg_wait": 11.431366345817107,
+      "p95_wait": 40.01249999999998,
+      "max_wait": 93.1,
+      "throughput_vph": 617.1,
+      "max_queue": 5.2,
+      "vehicles": 206.25
+    },
+    "rl": {
+      "avg_wait": 11.249589794412646,
+      "p95_wait": 40.004999999999974,
+      "max_wait": 91.85,
+      "throughput_vph": 618.15,
+      "max_queue": 5.35,
+      "vehicles": 206.25
+    }
+  }
+}

@@ -7,6 +7,7 @@ Every controller faces the same demand realisations (same seeds) and the same
 noisy observations.  Writes a markdown table and a JSON file to ``results/``.
 
     python -m signal_iq.rl.evaluate --episodes 20
+    python -m signal_iq.rl.evaluate --profiles data/islamabad_profiles.json --tag islamabad
 """
 
 from __future__ import annotations
@@ -32,6 +33,9 @@ PERIOD_LABELS = {
     "midday": "Midday",
     "evening_rush": "Evening rush",
     "night": "Night",
+    "isb_peak": "Islamabad peak (est.)",
+    "isb_daytime": "Islamabad daytime (est.)",
+    "isb_light": "Islamabad light (est.)",
 }
 
 
@@ -91,6 +95,8 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--episodes", type=int, default=20)
     ap.add_argument("--model", default=RL_MODEL_PATH)
+    ap.add_argument("--profiles", default=None, help="profile JSON to evaluate on (default: data/demand_profiles.json or built-ins)")
+    ap.add_argument("--tag", default="", help="name suffix for the output files, e.g. islamabad")
     args = ap.parse_args()
     logging.basicConfig(level=logging.WARNING)
 
@@ -98,16 +104,20 @@ def main() -> None:
     if not rl.using_rl:
         raise SystemExit(f"No trained model at {args.model}. Run: python -m signal_iq.rl.train")
     policies = {"fixed_time": FixedTimePolicy(), "rule_based": ActuatedPolicy(), "rl": rl}
-    results = evaluate(policies, load_profiles(), args.episodes)
+    if args.profiles and not Path(args.profiles).is_file():
+        raise SystemExit(f"No profile file at {args.profiles}")
+    profiles = load_profiles(args.profiles) if args.profiles else load_profiles()
+    results = evaluate(policies, profiles, args.episodes)
 
     table = to_markdown(results, args.episodes)
     print(table)
     out = Path(RESULTS_DIR)
     out.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%Y%m%d_%H%M%S")
-    (out / f"evaluation_{stamp}.md").write_text(table + "\n")
-    (out / f"evaluation_{stamp}.json").write_text(json.dumps(results, indent=2))
-    (out / "evaluation_latest.md").write_text(table + "\n")
+    tag = f"_{args.tag}" if args.tag else ""
+    (out / f"evaluation{tag}_{stamp}.md").write_text(table + "\n")
+    (out / f"evaluation{tag}_{stamp}.json").write_text(json.dumps(results, indent=2))
+    (out / f"evaluation{tag}_latest.md").write_text(table + "\n")
     print(f"\nSaved to {out}")
 
 

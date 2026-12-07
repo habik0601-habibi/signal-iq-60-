@@ -1,20 +1,28 @@
 """
 signal_iq/api/main.py
 -----------------------
-FastAPI backend for Signal-IQ.
+FastAPI backend for Signal-IQ (the central server).
 
 Endpoints
 ---------
+POST /auth/login    — Username + password -> signed token and role.
+GET  /auth/me       — Who the token belongs to.
+GET  /auth/users    — List accounts (admin).
 POST /analyze       — Decode a base64 frame, run detection + state extraction.
 GET  /signal        — Return current signal phase state.
-POST /override      — Force a lane green (relayed to the edge controller).
-POST /override/all-red  — Hold the intersection at all-red.
-POST /override/release  — Hand control back to the AI.
+POST /override      — Force a lane green (relayed to the edge controller).       [operator]
+POST /override/all-red  — Hold the intersection at all-red.                       [operator]
+POST /override/release  — Hand control back to the AI.                            [operator]
+POST /emergency     — Emergency-vehicle priority green on one approach.           [operator]
+POST /emergency/clear   — End emergency priority.                                 [operator]
 GET  /metrics       — Return performance metrics (wait time, throughput, etc.).
 POST /edge/report   — Edge controller status, once a second; response carries operator commands.
 GET  /edge/{id}/frame/{lane} — Latest annotated camera frame from the edge (JPEG).
 GET  /intersections — Online / mode / control status per intersection.
-WS   /ws/live       — WebSocket stream of signal + metrics at 1-second intervals.
+GET  /events        — Event log: operator actions, emergencies, alerts.           [viewer]
+GET  /analytics     — Stored history: time series and per-approach summary.       [viewer]
+GET  /export/samples.csv, /export/events.csv, /export/report.pdf                  [viewer]
+WS   /ws/live       — WebSocket stream of signal + metrics + alerts at 1-second intervals.
 
 Run with::
 
@@ -25,24 +33,29 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import csv
+import io
 import logging
 import time
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import Any, Optional
 
 import cv2
 import numpy as np
-from fastapi import FastAPI, HTTPException, Query, Response, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
+from signal_iq.api.auth import UserStore, role_at_least
 from signal_iq.api.models import (
     AnalyzeRequest,
     AnalyzeResponse,
     EdgeReport,
+    EmergencyRequest,
     LaneDetectionInfo,
     LaneMetricsInfo,
     LaneSignalInfo,
     LiveUpdateMessage,
+    LoginRequest,
     MetricsResponse,
     OverrideRequest,
     OverrideResponse,
@@ -50,17 +63,25 @@ from signal_iq.api.models import (
 )
 from signal_iq.config import (
     API_WS_INTERVAL,
+    AUTH_ENABLED,
+    CONGESTION_HOLD_S,
+    CONGESTION_QUEUE,
+    DB_PATH,
+    DB_SAMPLE_EVERY_S,
     DEFAULT_NUM_LANES,
     EDGE_OFFLINE_AFTER,
     INTERSECTION_ID,
     LOG_FORMAT,
     LOG_LEVEL,
+    SECRET_PATH,
+    USERS_PATH,
 )
 from signal_iq.controller.rule_based_controller import SignalController
 from signal_iq.controller.signal_phase import SignalPhaseManager
 from signal_iq.detection.detector import VehicleDetector
 from signal_iq.detection.lane_mapper import LaneMapper
-from signal_iq.detection.state_extractor import StateExtractor
+from signal_iq.detection.state_extractor import StateExtractor, density_level
+from signal_iq.storage.traffic_log import EVENT_COLUMNS, SAMPLE_COLUMNS, TrafficLog
 
 # ---------------------------------------------------------------------------
 # Logging
@@ -95,9 +116,32 @@ class AppState:
         self.edge_reports: dict[str, dict] = {}
         self.edge_seen: dict[str, float] = {}
         self.edge_first: dict[str, tuple[float, int]] = {}   # (ts, vehicles passed) when the edge came online
+        self.edge_marked_online: dict[str, bool] = {}
         self.commands: dict[str, dict] = {}
         self.frames: dict[tuple[str, str], bytes] = {}
         self.command_seq: int = 0
+
+        # Logging / alerts
+        self.last_sample: dict[str, float] = {}
+        self.last_decision: dict[str, float] = {}
+        self.congested_since: dict[tuple[str, str], float] = {}
+        self.congested: set[tuple[str, str]] = set()
+
+        # Created on first use, so importing this module (or a test) touches no files
+        self._log: Optional[TrafficLog] = None
+        self._users: Optional[UserStore] = None
+
+    @property
+    def log(self) -> TrafficLog:
+        if self._log is None:
+            self._log = TrafficLog(DB_PATH)
+        return self._log
+
+    @property
+    def users(self) -> UserStore:
+        if self._users is None:
+            self._users = UserStore(USERS_PATH, SECRET_PATH)
+        return self._users
 
     def edge_online(self, iid: str) -> bool:
         return time.time() - self.edge_seen.get(iid, 0.0) < EDGE_OFFLINE_AFTER
@@ -120,6 +164,8 @@ async def lifespan(app: FastAPI):
     app_state.controller = SignalController()
     app_state.phase_manager = SignalPhaseManager(num_lanes=DEFAULT_NUM_LANES)
     app_state.start_time = time.time()
+    app_state.users   # create demo accounts if needed
+    logger.info("Traffic log: %s", app_state.log.path)
 
     # Start background WebSocket broadcast task
     broadcast_task = asyncio.create_task(_ws_broadcast_loop())
@@ -144,7 +190,7 @@ app = FastAPI(
         "AI-driven adaptive traffic signal control system. "
         "Provides real-time vehicle detection, signal control, and monitoring."
     ),
-    version="1.0.0",
+    version="1.1.0",
     lifespan=lifespan,
 )
 
@@ -158,22 +204,56 @@ app.add_middleware(
 
 
 # ---------------------------------------------------------------------------
+# Authentication
+# ---------------------------------------------------------------------------
+
+def current_user(request: Request) -> dict:
+    """User behind the request's token (header ``Authorization: Bearer`` or ``?token=``)."""
+    if not AUTH_ENABLED:
+        return {"username": "local", "role": "admin"}
+    header = request.headers.get("authorization", "")
+    token = header[7:] if header.lower().startswith("bearer ") else request.query_params.get("token", "")
+    user = app_state.users.verify(token) if token else None
+    if user is None:
+        raise HTTPException(status_code=401, detail="Please sign in.")
+    return user
+
+
+def require(role: str):
+    def check(user: dict = Depends(current_user)) -> dict:
+        if not role_at_least(user["role"], role):
+            raise HTTPException(status_code=403, detail=f"This action needs the {role} role.")
+        return user
+    return check
+
+
+@app.post("/auth/login", summary="Sign in")
+async def login(body: LoginRequest) -> dict[str, Any]:
+    role = app_state.users.check(body.username, body.password)
+    if role is None:
+        app_state.log.add_event(INTERSECTION_ID, "login_failed", detail=f"user={body.username}")
+        raise HTTPException(status_code=401, detail="Wrong username or password.")
+    app_state.log.add_event(INTERSECTION_ID, "login", user=body.username, detail=f"role={role}")
+    return {"token": app_state.users.issue(body.username, role), "username": body.username, "role": role}
+
+
+@app.get("/auth/me", summary="Current user")
+async def me(user: dict = Depends(current_user)) -> dict[str, Any]:
+    return {**user, "auth_enabled": AUTH_ENABLED}
+
+
+@app.get("/auth/users", summary="List accounts")
+async def list_users(user: dict = Depends(require("admin"))) -> dict[str, str]:
+    return {name: u["role"] for name, u in app_state.users.users.items()}
+
+
+# ---------------------------------------------------------------------------
 # Helper: decode base64 frame to numpy array
 # ---------------------------------------------------------------------------
 
 def _decode_frame(b64_str: str) -> np.ndarray:
     """
     Decode a base64-encoded image string into a BGR numpy array.
-
-    Parameters
-    ----------
-    b64_str : str
-        Raw base64 string (no data-URI prefix; stripped by Pydantic validator).
-
-    Returns
-    -------
-    np.ndarray
-        BGR image as used by OpenCV.
 
     Raises
     ------
@@ -203,6 +283,7 @@ def _edge_lane_metrics(report: dict) -> dict[str, LaneMetricsInfo]:
             throughput=int(v.get("passed") or 0),
             queue_length=float(v.get("queue") or 0.0),
             count=float(v.get("count") or 0.0),
+            density_level=density_level(float(v.get("count") or 0.0)),
         )
         for k, v in report["lanes"].items()
     }
@@ -213,11 +294,41 @@ def _edge_status(iid: str) -> dict[str, Any]:
     if report is None or not app_state.edge_online(iid):
         return {"online": False, "last_seen": app_state.edge_seen.get(iid)}
     keys = ("mode", "perception", "output", "policy", "control", "phase", "green_lane",
-            "decision", "decisions", "hour", "hardware")
+            "decision", "decisions", "hour", "hardware", "emergency", "last_emergency", "cameras", "model")
     status = {k: report.get(k) for k in keys}
     status["online"] = True
     status["frames"] = sorted(lane for (i, lane) in app_state.frames if i == iid)
     return status
+
+
+def _alerts(iid: str) -> list[dict[str, Any]]:
+    """Conditions an operator should see right now, most severe first."""
+    alerts: list[dict[str, Any]] = []
+    if iid in app_state.edge_seen and not app_state.edge_online(iid):
+        alerts.append({"level": "critical", "kind": "edge_offline",
+                       "text": "Edge controller is not reporting. The junction runs on its own (or the Arduino fallback timer)."})
+    report = app_state.edge_reports.get(iid) if app_state.edge_online(iid) else None
+    if report:
+        em = report.get("emergency")
+        if em:
+            alerts.append({"level": "critical", "kind": "emergency", "lane": em["lane"],
+                           "text": f"Emergency priority on {em['lane']} ({em['source']}), green held {em['held_s']} s."})
+        hw = report.get("hardware") or {}
+        if hw.get("fault"):
+            alerts.append({"level": "critical", "kind": "hardware_fault", "text": "Signal controller reports a conflict fault."})
+        if hw.get("fallback"):
+            alerts.append({"level": "warning", "kind": "fallback", "text": "Signal controller is on its fixed-timer fallback."})
+        for i, ok in enumerate(report.get("cameras") or []):
+            if not ok:
+                alerts.append({"level": "warning", "kind": "camera_lost", "lane": f"lane_{i}",
+                               "text": f"Camera on lane_{i} is not delivering frames; reconnecting."})
+        if report.get("control") == "all_red":
+            alerts.append({"level": "warning", "kind": "all_red", "text": "Operator all-red hold is active."})
+    for (i, lane) in sorted(app_state.congested):
+        if i == iid:
+            alerts.append({"level": "warning", "kind": "congestion", "lane": lane,
+                           "text": f"Congestion on {lane}: at least {CONGESTION_QUEUE} stopped vehicles for over {int(CONGESTION_HOLD_S)} s."})
+    return alerts
 
 
 def _live_message(iid: str) -> LiveUpdateMessage:
@@ -243,7 +354,58 @@ def _live_message(iid: str) -> LiveUpdateMessage:
             for k in raw_state
         }
     return LiveUpdateMessage(timestamp=time.time(), signal_state=signal_state,
-                             lane_metrics=lane_metrics, edge=edge)
+                             lane_metrics=lane_metrics, edge=edge, alerts=_alerts(iid))
+
+
+# ---------------------------------------------------------------------------
+# Traffic log: what the server records from each edge report
+# ---------------------------------------------------------------------------
+
+def _record(iid: str, data: dict) -> None:
+    log, now = app_state.log, time.time()
+
+    for ev in data.get("events") or []:
+        log.add_event(iid, str(ev.get("kind", "edge_event")), ev.get("lane"), str(ev.get("detail", "")),
+                      ts=float(ev.get("ts") or now))
+
+    decision = data.get("decision")
+    if decision and decision.get("at") != app_state.last_decision.get(iid):
+        app_state.last_decision[iid] = decision.get("at")
+        log.add_decision(float(decision.get("at") or now), iid, int(decision["approach"]),
+                         bool(decision.get("keep")), str(data.get("policy")))
+
+    if now - app_state.last_sample.get(iid, 0.0) >= DB_SAMPLE_EVERY_S:
+        app_state.last_sample[iid] = now
+        rows = []
+        for lane, v in data["lanes"].items():
+            count = float(v.get("count") or 0.0)
+            rows.append((now, iid, lane, count, float(v.get("queue") or 0.0), float(v.get("avg_wait") or 0.0),
+                         data["signal_state"].get(lane, {}).get("signal"), density_level(count),
+                         data.get("control"), data.get("policy")))
+        log.add_samples(rows)
+
+    for lane, v in data["lanes"].items():
+        key, queue = (iid, lane), float(v.get("queue") or 0.0)
+        if queue >= CONGESTION_QUEUE:
+            start = app_state.congested_since.setdefault(key, now)
+            if now - start >= CONGESTION_HOLD_S and key not in app_state.congested:
+                app_state.congested.add(key)
+                log.add_event(iid, "congestion", lane, f"{queue:.0f} stopped vehicles for {now - start:.0f} s")
+        elif queue < CONGESTION_QUEUE / 2:
+            app_state.congested_since.pop(key, None)
+            if key in app_state.congested:
+                app_state.congested.discard(key)
+                log.add_event(iid, "congestion_cleared", lane, f"queue down to {queue:.0f}")
+
+
+def _check_edges() -> None:
+    """Log edges that stopped reporting (called every second by the broadcast loop)."""
+    for iid in list(app_state.edge_seen):
+        if app_state.edge_marked_online.get(iid) and not app_state.edge_online(iid):
+            app_state.edge_marked_online[iid] = False
+            app_state.log.add_event(iid, "edge_offline", detail=f"no report for {EDGE_OFFLINE_AFTER:.0f} s")
+            for key in [k for k in app_state.congested if k[0] == iid]:
+                app_state.congested.discard(key)
 
 
 # ---------------------------------------------------------------------------
@@ -257,6 +419,10 @@ async def _ws_broadcast_loop() -> None:
     """
     while True:
         await asyncio.sleep(API_WS_INTERVAL)
+        try:
+            _check_edges()
+        except Exception:
+            logger.exception("Edge check failed")
 
         if not app_state.ws_clients:
             continue
@@ -286,9 +452,6 @@ async def analyze(request: AnalyzeRequest) -> AnalyzeResponse:
 
     The result is also fed into the signal controller to update green-time
     allocations and advance the phase manager.
-
-    **Request body**: ``AnalyzeRequest``  
-    **Response**: ``AnalyzeResponse``
     """
     frame = _decode_frame(request.image_b64)
     h, w = frame.shape[:2]
@@ -319,6 +482,7 @@ async def analyze(request: AnalyzeRequest) -> AnalyzeResponse:
             count=v["count"],
             density=v["density"],
             queue_length=v["queue_length"],
+            density_level=density_level(v["count"]),
         )
         for k, v in state.items()
     }
@@ -328,11 +492,7 @@ async def analyze(request: AnalyzeRequest) -> AnalyzeResponse:
 
 @app.get("/signal", response_model=SignalStateResponse, summary="Get current signal state")
 async def get_signal() -> SignalStateResponse:
-    """
-    Return the current traffic signal phase state for all lanes.
-
-    **Response**: ``SignalStateResponse``
-    """
+    """Return the current traffic signal phase state for all lanes."""
     if app_state.edge_online(INTERSECTION_ID):
         raw = app_state.edge_reports[INTERSECTION_ID]["signal_state"]
         green = next((k for k, v in raw.items() if v["signal"] == "GREEN"), None)
@@ -357,8 +517,16 @@ async def get_signal() -> SignalStateResponse:
     )
 
 
+def _lane_index(lane_id: str) -> int:
+    lane_idx = int(lane_id.split("_")[1])
+    if lane_idx >= DEFAULT_NUM_LANES:
+        raise HTTPException(status_code=400, detail=f"lane_id '{lane_id}' out of range.")
+    return lane_idx
+
+
 @app.post("/override", response_model=OverrideResponse, summary="Force a lane green")
-async def override(request: OverrideRequest, intersection_id: str = Query(INTERSECTION_ID)) -> OverrideResponse:
+async def override(request: OverrideRequest, intersection_id: str = Query(INTERSECTION_ID),
+                   user: dict = Depends(require("operator"))) -> OverrideResponse:
     """
     Grant green to the specified lane, overriding the AI.  When an edge
     controller is online the command is relayed to it (it still runs the
@@ -366,11 +534,11 @@ async def override(request: OverrideRequest, intersection_id: str = Query(INTERS
     is switched directly.
     """
     if app_state.edge_online(intersection_id):
-        lane_idx = int(request.lane_id.split("_")[1])
-        if lane_idx >= DEFAULT_NUM_LANES:
-            raise HTTPException(status_code=400, detail=f"lane_id '{request.lane_id}' out of range.")
+        lane_idx = _lane_index(request.lane_id)
         app_state.issue(intersection_id, {"type": "force", "lane": lane_idx, "duration": request.duration,
                                           "expires": time.time() + request.duration})
+        app_state.log.add_event(intersection_id, "override_force", request.lane_id,
+                                f"{request.duration} s", user=user["username"])
         logger.warning("Override relayed to edge %s: %s green for %ds.", intersection_id, request.lane_id, request.duration)
         return OverrideResponse(success=True, lane_id=request.lane_id, duration=request.duration,
                                 message=f"{request.lane_id} forced GREEN for {request.duration} seconds (via edge).")
@@ -390,6 +558,8 @@ async def override(request: OverrideRequest, intersection_id: str = Query(INTERS
         )
 
     app_state.phase_manager.force_green(lane_idx, request.duration)
+    app_state.log.add_event(intersection_id, "override_force", request.lane_id,
+                            f"{request.duration} s (standalone demo cycle)", user=user["username"])
     logger.warning("Manual override: %s green for %ds.", request.lane_id, request.duration)
 
     return OverrideResponse(
@@ -401,20 +571,49 @@ async def override(request: OverrideRequest, intersection_id: str = Query(INTERS
 
 
 @app.post("/override/all-red", summary="Hold the intersection at all-red")
-async def override_all_red(intersection_id: str = Query(INTERSECTION_ID)) -> dict[str, Any]:
+async def override_all_red(intersection_id: str = Query(INTERSECTION_ID),
+                           user: dict = Depends(require("operator"))) -> dict[str, Any]:
     if not app_state.edge_online(intersection_id):
         raise HTTPException(status_code=409, detail="Edge controller is offline.")
     cmd = app_state.issue(intersection_id, {"type": "all_red"})
+    app_state.log.add_event(intersection_id, "override_all_red", user=user["username"])
     logger.warning("ALL-RED hold issued to %s.", intersection_id)
     return {"success": True, "command": cmd}
 
 
 @app.post("/override/release", summary="Return control to the AI")
-async def override_release(intersection_id: str = Query(INTERSECTION_ID)) -> dict[str, Any]:
+async def override_release(intersection_id: str = Query(INTERSECTION_ID),
+                           user: dict = Depends(require("operator"))) -> dict[str, Any]:
     if not app_state.edge_online(intersection_id):
         raise HTTPException(status_code=409, detail="Edge controller is offline.")
     cmd = app_state.issue(intersection_id, {"type": "auto"})
+    app_state.log.add_event(intersection_id, "override_release", user=user["username"])
     logger.info("Control returned to AI at %s.", intersection_id)
+    return {"success": True, "command": cmd}
+
+
+@app.post("/emergency", summary="Emergency-vehicle priority on one approach")
+async def emergency(request: EmergencyRequest, intersection_id: str = Query(INTERSECTION_ID),
+                    user: dict = Depends(require("operator"))) -> dict[str, Any]:
+    """For an emergency vehicle the operator has been told about (radio, call centre) or sees on camera."""
+    if not app_state.edge_online(intersection_id):
+        raise HTTPException(status_code=409, detail="Edge controller is offline.")
+    lane_idx = _lane_index(request.lane_id)
+    cmd = app_state.issue(intersection_id, {"type": "emergency", "lane": lane_idx, "duration": request.duration,
+                                            "expires": time.time() + request.duration})
+    app_state.log.add_event(intersection_id, "emergency_request", request.lane_id,
+                            f"{request.duration} s", user=user["username"])
+    logger.warning("Emergency priority requested at %s on %s.", intersection_id, request.lane_id)
+    return {"success": True, "command": cmd}
+
+
+@app.post("/emergency/clear", summary="End emergency priority")
+async def emergency_clear(intersection_id: str = Query(INTERSECTION_ID),
+                          user: dict = Depends(require("operator"))) -> dict[str, Any]:
+    if not app_state.edge_online(intersection_id):
+        raise HTTPException(status_code=409, detail="Edge controller is offline.")
+    cmd = app_state.issue(intersection_id, {"type": "emergency_clear"})
+    app_state.log.add_event(intersection_id, "emergency_clear_request", user=user["username"])
     return {"success": True, "command": cmd}
 
 
@@ -432,11 +631,18 @@ async def edge_report(report: EdgeReport) -> dict[str, Any]:
     if not app_state.edge_online(iid):
         passed = sum(int(v.get("passed") or 0) for v in data["lanes"].values())
         app_state.edge_first[iid] = (time.time(), passed)
+    if not app_state.edge_marked_online.get(iid):
+        app_state.edge_marked_online[iid] = True
+        app_state.log.add_event(iid, "edge_online", detail=f"{data.get('perception')} / {data.get('policy')}")
     app_state.edge_reports[iid] = data
     app_state.edge_seen[iid] = time.time()
+    try:
+        _record(iid, data)
+    except Exception:
+        logger.exception("Could not record edge report")   # logging must never block control
 
     cmd = app_state.commands.get(iid)
-    if cmd and cmd.get("type") == "force" and time.time() > cmd.get("expires", 0):
+    if cmd and cmd.get("type") in ("force", "emergency") and time.time() > cmd.get("expires", 0):
         cmd = None
         app_state.commands.pop(iid, None)
     return {"command": cmd}
@@ -452,16 +658,12 @@ async def edge_frame(intersection_id: str, lane: str) -> Response:
 
 @app.get("/intersections", summary="Status of every intersection that has reported")
 async def intersections_status() -> dict[str, Any]:
-    return {iid: _edge_status(iid) for iid in app_state.edge_seen}
+    return {iid: {**_edge_status(iid), "alerts": len(_alerts(iid))} for iid in app_state.edge_seen}
 
 
 @app.get("/metrics", response_model=MetricsResponse, summary="Get performance metrics")
 async def get_metrics() -> MetricsResponse:
-    """
-    Return aggregate traffic performance metrics across all lanes.
-
-    **Response**: ``MetricsResponse``
-    """
+    """Return aggregate traffic performance metrics across all lanes."""
     if app_state.edge_online(INTERSECTION_ID):
         lanes_edge = _edge_lane_metrics(app_state.edge_reports[INTERSECTION_ID])
         t0, passed0 = app_state.edge_first[INTERSECTION_ID]
@@ -498,10 +700,85 @@ async def get_metrics() -> MetricsResponse:
     )
 
 
+# ---------------------------------------------------------------------------
+# History, analytics and exports (read from the traffic log)
+# ---------------------------------------------------------------------------
+
+def _bucket_for(minutes: int) -> float:
+    """About 120 points per chart whatever the time range, never finer than one stored sample."""
+    step = max(DB_SAMPLE_EVERY_S, 1.0)
+    return max(step, round(minutes * 60 / 120 / step) * step)
+
+
+def _analytics(iid: str, minutes: int) -> dict[str, Any]:
+    since = time.time() - minutes * 60
+    log = app_state.log
+    return {
+        "intersection_id": iid,
+        "minutes": minutes,
+        "since": since,
+        "bucket_s": _bucket_for(minutes),
+        "series": log.series(iid, since, _bucket_for(minutes)),
+        "lanes": log.lane_summary(iid, since),
+        "events": log.event_counts(iid, since),
+        "decisions": log.decision_count(iid, since),
+        "busiest_hour": log.busiest_hour(iid, since),
+    }
+
+
+@app.get("/events", summary="Event log")
+async def events(intersection_id: str = Query(INTERSECTION_ID), minutes: int = Query(1440, ge=1, le=60 * 24 * 90),
+                 limit: int = Query(100, ge=1, le=1000), kind: Optional[str] = None,
+                 user: dict = Depends(require("viewer"))) -> list[dict[str, Any]]:
+    return app_state.log.events(intersection_id, time.time() - minutes * 60, limit, kind)
+
+
+@app.get("/analytics", summary="Stored history and per-approach summary")
+async def analytics(intersection_id: str = Query(INTERSECTION_ID), minutes: int = Query(60, ge=5, le=60 * 24 * 90),
+                    user: dict = Depends(require("viewer"))) -> dict[str, Any]:
+    return _analytics(intersection_id, minutes)
+
+
+def _csv(columns: list[str], rows: list[dict], name: str) -> Response:
+    buf = io.StringIO()
+    writer = csv.DictWriter(buf, fieldnames=columns, extrasaction="ignore")
+    writer.writeheader()
+    for r in rows:
+        writer.writerow({**r, "ts": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(r["ts"]))})
+    return Response(content=buf.getvalue(), media_type="text/csv",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@app.get("/export/samples.csv", summary="Download stored traffic samples")
+async def export_samples(intersection_id: str = Query(INTERSECTION_ID), minutes: int = Query(1440, ge=1, le=60 * 24 * 90),
+                         user: dict = Depends(require("viewer"))) -> Response:
+    rows = app_state.log.samples(intersection_id, time.time() - minutes * 60)
+    return _csv(SAMPLE_COLUMNS, rows, f"signal_iq_samples_{intersection_id}.csv")
+
+
+@app.get("/export/events.csv", summary="Download the event log")
+async def export_events(intersection_id: str = Query(INTERSECTION_ID), minutes: int = Query(1440, ge=1, le=60 * 24 * 90),
+                        user: dict = Depends(require("viewer"))) -> Response:
+    rows = app_state.log.events(intersection_id, time.time() - minutes * 60, limit=100_000)
+    return _csv(EVENT_COLUMNS, rows, f"signal_iq_events_{intersection_id}.csv")
+
+
+@app.get("/export/report.pdf", summary="Download a PDF traffic report")
+async def export_report(intersection_id: str = Query(INTERSECTION_ID), minutes: int = Query(60, ge=5, le=60 * 24 * 90),
+                        user: dict = Depends(require("viewer"))) -> Response:
+    from signal_iq.api.report_pdf import build_report
+
+    data = _analytics(intersection_id, minutes)
+    recent = app_state.log.events(intersection_id, data["since"], limit=40)
+    pdf = await asyncio.to_thread(build_report, data, recent, user["username"])
+    return Response(content=pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="signal_iq_report_{intersection_id}.pdf"'})
+
+
 @app.websocket("/ws/live")
 async def websocket_live(websocket: WebSocket) -> None:
     """
-    WebSocket endpoint that streams signal state and lane metrics every second.
+    WebSocket endpoint that streams signal state, lane metrics and alerts every second.
 
     **Protocol**: Client connects; server sends JSON :class:`LiveUpdateMessage`
     objects at ``API_WS_INTERVAL`` second intervals until the client disconnects.

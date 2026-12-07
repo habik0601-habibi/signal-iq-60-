@@ -31,6 +31,7 @@ from signal_iq.rl.baselines import ActuatedPolicy
 from signal_iq.rl.demand import load_profiles
 from signal_iq.rl.evaluate import run_episode
 from signal_iq.rl.imitation import collect_expert, pretrain
+from signal_iq.rl.model_registry import ModelRegistry
 from signal_iq.rl.observation import build_observation
 from signal_iq.rl.traffic_env import TrafficSignalEnv
 
@@ -145,6 +146,9 @@ def main() -> None:
         print(f"Imitation: {len(obs)} samples, action match {acc:.1%} (switch decisions {acc_switch:.1%})", flush=True)
 
     start_score, waits = validator.score(model)
+    registry = ModelRegistry(active_path=str(out))
+    if out.is_file():
+        registry.snapshot(note="kept before retraining")
     model.save(str(out))
     print(f"[validation @ 0] wait vs rule-based = {start_score:.3f} {waits}", flush=True)
 
@@ -155,6 +159,8 @@ def main() -> None:
         checkpoint.best = final
         model.save(str(out))
     print(f"Best validation score {checkpoint.best:.3f} (1.0 = rule-based); saved model at {out}")
+    entry = registry.snapshot(score=checkpoint.best, note=f"{args.timesteps} steps")
+    print(f"Checkpoint {entry['file']} (last {registry.keep} kept; roll back with python -m signal_iq.rl.model_registry)")
 
 
 if __name__ == "__main__":

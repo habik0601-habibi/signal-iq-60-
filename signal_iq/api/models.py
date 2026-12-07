@@ -59,6 +59,20 @@ class OverrideRequest(BaseModel):
     duration: int = Field(default=30, ge=10, le=120, description="Forced green duration (seconds).")
 
 
+class EmergencyRequest(BaseModel):
+    """Request body for ``POST /emergency``: priority green for an approaching emergency vehicle."""
+
+    lane_id: str = Field(..., pattern=r"^lane_\d+$", description="Approach the emergency vehicle is on.")
+    duration: int = Field(default=30, ge=10, le=120, description="Maximum emergency green (seconds).")
+
+
+class LoginRequest(BaseModel):
+    """Request body for ``POST /auth/login``."""
+
+    username: str = Field(..., min_length=1, max_length=64)
+    password: str = Field(..., min_length=1, max_length=256)
+
+
 # ---------------------------------------------------------------------------
 # Nested sub-schemas
 # ---------------------------------------------------------------------------
@@ -70,6 +84,7 @@ class LaneDetectionInfo(BaseModel):
     count: int = Field(..., description="Total vehicle count in lane.")
     density: float = Field(..., ge=0.0, le=1.0, description="Normalised lane density [0,1].")
     queue_length: int = Field(..., description="Vehicles queuing at the stop line.")
+    density_level: str = Field(default="Low", description="Low, Medium or High.")
 
 
 class LaneSignalInfo(BaseModel):
@@ -86,6 +101,7 @@ class LaneMetricsInfo(BaseModel):
     throughput: int = Field(..., description="Vehicles passed in the last measurement window.")
     queue_length: float = Field(..., description="Current queue length.")
     count: float = Field(default=0, description="Vehicles currently in the detection zone.")
+    density_level: str = Field(default="Low", description="Low, Medium or High (from the zone count).")
 
 
 # ---------------------------------------------------------------------------
@@ -141,6 +157,7 @@ class LiveUpdateMessage(BaseModel):
     signal_state: dict[str, LaneSignalInfo] = Field(..., description="Current signal state per lane.")
     lane_metrics: dict[str, LaneMetricsInfo] = Field(..., description="Latest lane metrics.")
     edge: dict[str, Any] = Field(default_factory=dict, description="Edge controller status (online, mode, policy, decision, ...).")
+    alerts: list[dict[str, Any]] = Field(default_factory=list, description="Active alerts, most severe first.")
 
 
 class EdgeReport(BaseModel):

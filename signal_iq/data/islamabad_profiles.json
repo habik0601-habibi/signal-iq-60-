@@ -1,0 +1,24 @@
+{
+  "_note": "ESTIMATES, not measurements. Set on 2026-12-07 by visual inspection of about 2 minutes of Islamabad Police Safe City footage (6 clips of different roads, all daytime, free-flowing arterials) and cross-checked with YOLOv8m + ByteTrack counts (385 tracked vehicles: car 66%, motorcycle 24%, truck/pickup 9%, bus 2%). YOLO misses distant motorbikes, so the motorcycle share is set to 30%. The clips show divided arterials with lighter cross streets, so N/S are the major road and E/W the minor road. Rates cannot be measured from 14-48 s clips of mid-block views; they are chosen so daytime traffic matches what the clips show (moderate, no queues) and peak brings the major road near the junction's capacity. Peak is an extrapolation: no rush-hour footage was available. Used only to TEST the existing agent; the agent was not retrained on this.",
+  "isb_peak": {
+    "name": "isb_peak",
+    "rates": [0.24, 0.09, 0.22, 0.08],
+    "hour_start": 8.0,
+    "hour_end": 10.0,
+    "vehicle_mix": {"car": 0.6, "moto": 0.3, "bus": 0.02, "truck": 0.08}
+  },
+  "isb_daytime": {
+    "name": "isb_daytime",
+    "rates": [0.14, 0.07, 0.13, 0.06],
+    "hour_start": 10.0,
+    "hour_end": 16.0,
+    "vehicle_mix": {"car": 0.6, "moto": 0.3, "bus": 0.02, "truck": 0.08}
+  },
+  "isb_light": {
+    "name": "isb_light",
+    "rates": [0.06, 0.03, 0.05, 0.025],
+    "hour_start": 20.0,
+    "hour_end": 23.0,
+    "vehicle_mix": {"car": 0.6, "moto": 0.3, "bus": 0.02, "truck": 0.08}
+  }
+}
