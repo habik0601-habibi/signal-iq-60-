@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, MapPin, Video, AlertTriangle, ShieldAlert, Cpu, Radio, Play, Siren, ListChecks, CircleAlert } from 'lucide-react';
-import { Intersection, EDGE_INTERSECTION_ID, APPROACHES } from '../data/intersections';
+import {
+  ArrowLeft, MapPin, Video, AlertTriangle, ShieldAlert, Cpu, Radio, Play, Siren, ListChecks, CircleAlert,
+  TrendingUp, TrendingDown, MoveRight,
+} from 'lucide-react';
+import { Intersection, APPROACHES } from '../data/intersections';
 import {
   connectWebSocket, overrideLane, holdAllRed, releaseToAI, frameUrl, requestEmergency, clearEmergency,
   getEvents, canOperate, Session,
@@ -44,20 +47,19 @@ export default function IntersectionDetail({ intersection, session, onBack }: Pr
   const [notice, setNotice] = useState<{ text: string; ok: boolean } | null>(null);
   const [events, setEvents] = useState<any[]>([]);
   const [evLane, setEvLane] = useState('lane_0');
-  const isEdgeSite = intersection.id === EDGE_INTERSECTION_ID;
+  const iid = intersection.id;
 
   useEffect(() => {
-    const ws = connectWebSocket((data) => setLiveData(data));
+    const ws = connectWebSocket(iid, (data) => setLiveData(data));
     return () => ws.close();
-  }, []);
+  }, [iid]);
 
   useEffect(() => {
-    if (!isEdgeSite) return;
-    const poll = () => getEvents(12).then(setEvents).catch(() => {});
+    const poll = () => getEvents(iid, 12).then(setEvents).catch(() => {});
     poll();
     const id = setInterval(poll, 3000);
     return () => clearInterval(id);
-  }, [isEdgeSite]);
+  }, [iid]);
 
   const flash = (text: string, ok: boolean) => {
     setNotice({ text, ok });
@@ -70,18 +72,18 @@ export default function IntersectionDetail({ intersection, session, onBack }: Pr
     try {
       await action();
       flash(okText, true);
-      getEvents(12).then(setEvents).catch(() => {});
+      getEvents(iid, 12).then(setEvents).catch(() => {});
     } catch (err: any) {
       flash(err?.response?.data?.detail || 'Command failed', false);
     }
   };
 
-  const edge = isEdgeSite ? liveData?.edge || {} : {};
+  const edge = liveData?.edge || {};
   const online = !!edge.online;
   const operator = canOperate(session);
   const signalState = liveData?.signal_state || {};
   const laneMetrics = liveData?.lane_metrics || {};
-  const alerts: any[] = isEdgeSite ? liveData?.alerts || [] : [];
+  const alerts: any[] = liveData?.alerts || [];
   const roadName = (i: number) => intersection.roads[i] || APPROACHES[i];
 
   const control: string = online ? edge.control : 'offline';
@@ -132,9 +134,9 @@ export default function IntersectionDetail({ intersection, session, onBack }: Pr
           </div>
         ) : (
           <div style={{ color: 'var(--text-secondary)', fontSize: '14px' }}>
-            {isEdgeSite
-              ? 'No edge controller is reporting. Start one with: python -m signal_iq.edge.edge_runner --sumo morning_rush (or --video N E S W). Showing the standalone demo cycle.'
-              : 'This site is not connected to an edge controller in the demo. Showing the standalone demo cycle.'}
+            No edge controller is reporting for this junction. Start one with:{' '}
+            <code>python -m signal_iq.edge.edge_runner --id {iid} --sumo midday</code> (or <code>--video N E S W</code>).
+            Showing the standalone demo cycle.
           </div>
         )}
       </div>
@@ -185,7 +187,10 @@ export default function IntersectionDetail({ intersection, session, onBack }: Pr
                       <h3 style={{ fontSize: '14px', fontWeight: '600' }}>{APPROACHES[i]} &middot; {roadName(i)}</h3>
                     </div>
                     <div style={{ textAlign: 'right', fontSize: '12px', color: 'var(--text-secondary)' }}>
-                      <p>Vehicles: {Math.round(m.count ?? 0)} &middot; Stopped: {Math.round(m.queue_length ?? 0)}</p>
+                      <p style={{ display: 'flex', alignItems: 'center', gap: 4, justifyContent: 'flex-end' }}>
+                        Vehicles: {Math.round(m.count ?? 0)} {online && <Trend trend={m.trend} change={m.count_change} />}
+                        &middot; Stopped: {Math.round(m.queue_length ?? 0)}
+                      </p>
                       <p>Wait: {Math.round(m.avg_wait_time ?? 0)}s</p>
                     </div>
                   </div>
@@ -280,7 +285,7 @@ export default function IntersectionDetail({ intersection, session, onBack }: Pr
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '16px' }}>
                 {LANES.map((lane, i) => (
                   <button key={lane} className="btn-force" disabled={!operator} style={{ opacity: operator ? 1 : 0.5 }}
-                    onClick={() => run(() => overrideLane(lane, 30), `${APPROACHES[i]} forced green for 30 s`,
+                    onClick={() => run(() => overrideLane(iid, lane, 30), `${APPROACHES[i]} forced green for 30 s`,
                       `Force ${APPROACHES[i]} green for 30 seconds? The AI is paused for that time.`)}>
                     Prioritize {APPROACHES[i]}
                   </button>
@@ -288,13 +293,13 @@ export default function IntersectionDetail({ intersection, session, onBack }: Pr
               </div>
               <button className="btn-danger" disabled={!online || !operator}
                 style={{ opacity: online && operator ? 1 : 0.5, marginBottom: '8px' }}
-                onClick={() => run(holdAllRed, 'All-red hold engaged',
+                onClick={() => run(() => holdAllRed(iid), 'All-red hold engaged',
                   'Hold every approach at RED until you resume AI control?')}>
                 <AlertTriangle size={16} /> Engage All-Red Emergency Phase
               </button>
               <button className="btn-primary" disabled={!online || control === 'ai' || !operator}
                 style={{ width: '100%', justifyContent: 'center', opacity: online && control !== 'ai' && operator ? 1 : 0.5 }}
-                onClick={() => run(releaseToAI, 'Control returned to the AI')}>
+                onClick={() => run(() => releaseToAI(iid), 'Control returned to the AI')}>
                 <Play size={16} /> Resume AI Control
               </button>
             </div>
@@ -314,7 +319,7 @@ export default function IntersectionDetail({ intersection, session, onBack }: Pr
                 </p>
                 <button className="btn-primary" disabled={!operator}
                   style={{ width: '100%', justifyContent: 'center', opacity: operator ? 1 : 0.5 }}
-                  onClick={() => run(clearEmergency, 'Emergency priority ended', 'End emergency priority and resume the AI?')}>
+                  onClick={() => run(() => clearEmergency(iid), 'Emergency priority ended', 'End emergency priority and resume the AI?')}>
                   End emergency priority
                 </button>
               </div>
@@ -329,7 +334,7 @@ export default function IntersectionDetail({ intersection, session, onBack }: Pr
                   {LANES.map((lane, i) => <option key={lane} value={lane}>{APPROACHES[i]}</option>)}
                 </select>
                 <button className="btn-emergency" disabled={!online || !operator} style={{ flex: 1, opacity: online && operator ? 1 : 0.5 }}
-                  onClick={() => run(() => requestEmergency(evLane, 30), 'Emergency priority requested',
+                  onClick={() => run(() => requestEmergency(iid, evLane, 30), 'Emergency priority requested',
                     `Give ${APPROACHES[Number(evLane.split('_')[1])]} emergency priority (up to 30 s)?`)}>
                   <Siren size={16} /> Give priority
                 </button>
@@ -338,7 +343,7 @@ export default function IntersectionDetail({ intersection, session, onBack }: Pr
           </div>
 
           {/* Recent events */}
-          {isEdgeSite && (
+          {(
             <div className="glass-card">
               <h2 style={{ fontSize: '16px', fontWeight: '600', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <ListChecks size={16} color="var(--neon-blue)" /> Recent Events
@@ -352,6 +357,15 @@ export default function IntersectionDetail({ intersection, session, onBack }: Pr
       </div>
     </div>
   );
+}
+
+// Trend of the approach's vehicle count: last 30 s against the 90 s before (FR-27).
+function Trend({ trend, change }: { trend?: string; change?: number }) {
+  if (!trend) return null;
+  const title = `${trend === 'steady' ? 'Steady' : trend === 'up' ? 'Rising' : 'Falling'} (${change && change > 0 ? '+' : ''}${change} vehicles vs the previous 90 s)`;
+  if (trend === 'up') return <span title={title} aria-label={title}><TrendingUp size={14} color="var(--neon-orange)" /></span>;
+  if (trend === 'down') return <span title={title} aria-label={title}><TrendingDown size={14} color="var(--neon-green)" /></span>;
+  return <span title={title} aria-label={title}><MoveRight size={14} color="var(--text-secondary)" /></span>;
 }
 
 function fmtHour(h?: number) {

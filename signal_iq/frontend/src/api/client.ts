@@ -74,15 +74,9 @@ export const canOperate = (s: Session | null) => !!s && (s.role === 'operator' |
 
 // ---- live status ----
 
-// Get current signal state
-export const getSignalState = async () => {
-  const res = await api.get('/signal');
-  return res.data;
-};
-
-// Get metrics
-export const getMetrics = async () => {
-  const res = await api.get('/metrics');
+// Network-wide metrics over every online edge (or one junction)
+export const getMetrics = async (intersectionId?: string) => {
+  const res = await api.get('/metrics', { params: intersectionId ? { intersection_id: intersectionId } : {} });
   return res.data;
 };
 
@@ -92,60 +86,98 @@ export const getIntersections = async () => {
   return res.data;
 };
 
-// ---- operator commands ----
+// ---- operator commands (each names the junction it is for) ----
 
-// Override a lane
-export const overrideLane = async (laneId: string, duration: number) => {
-  const res = await api.post('/override', { lane_id: laneId, duration });
+const at = (intersectionId: string) => ({ params: { intersection_id: intersectionId } });
+
+export const overrideLane = async (intersectionId: string, laneId: string, duration: number) => {
+  const res = await api.post('/override', { lane_id: laneId, duration }, at(intersectionId));
   return res.data;
 };
 
-export const holdAllRed = async () => {
-  const res = await api.post('/override/all-red');
+export const holdAllRed = async (intersectionId: string) => {
+  const res = await api.post('/override/all-red', null, at(intersectionId));
   return res.data;
 };
 
-export const releaseToAI = async () => {
-  const res = await api.post('/override/release');
+export const releaseToAI = async (intersectionId: string) => {
+  const res = await api.post('/override/release', null, at(intersectionId));
   return res.data;
 };
 
-export const requestEmergency = async (laneId: string, duration: number) => {
-  const res = await api.post('/emergency', { lane_id: laneId, duration });
+export const requestEmergency = async (intersectionId: string, laneId: string, duration: number) => {
+  const res = await api.post('/emergency', { lane_id: laneId, duration }, at(intersectionId));
   return res.data;
 };
 
-export const clearEmergency = async () => {
-  const res = await api.post('/emergency/clear');
+export const clearEmergency = async (intersectionId: string) => {
+  const res = await api.post('/emergency/clear', null, at(intersectionId));
   return res.data;
 };
 
 // ---- history ----
 
-export const getEvents = async (limit = 50, minutes = 1440) => {
-  const res = await api.get('/events', { params: { limit, minutes } });
+export const getEvents = async (intersectionId: string, limit = 50, minutes = 1440) => {
+  const res = await api.get('/events', { params: { intersection_id: intersectionId, limit, minutes } });
   return res.data;
 };
 
-export const getAnalytics = async (minutes: number) => {
-  const res = await api.get('/analytics', { params: { minutes } });
+export const getAnalytics = async (intersectionId: string, minutes: number) => {
+  const res = await api.get('/analytics', { params: { intersection_id: intersectionId, minutes } });
   return res.data;
 };
 
 // Download links cannot send headers, so the token goes in the query string.
-export const exportUrl = (file: 'samples.csv' | 'events.csv' | 'report.pdf', minutes: number) =>
-  `${BASE_URL}/export/${file}?minutes=${minutes}&token=${encodeURIComponent(session?.token || '')}`;
+export const exportUrl = (file: 'samples.csv' | 'events.csv' | 'report.pdf', intersectionId: string, minutes: number) =>
+  `${BASE_URL}/export/${file}?intersection_id=${encodeURIComponent(intersectionId)}&minutes=${minutes}` +
+  `&token=${encodeURIComponent(session?.token || '')}`;
 
 export const frameUrl = (intersectionId: string, lane: string, t: number) =>
   `${BASE_URL}/edge/${intersectionId}/frame/${lane}?t=${Math.floor(t)}`;
 
-// WebSocket connection
-export const connectWebSocket = (onMessage: (data: any) => void) => {
-  const ws = new WebSocket('ws://localhost:8000/ws/live');
+// ---- system settings and accounts (admin) ----
+
+export interface SettingItem {
+  key: string; value: number; default: number; min: number; max: number; label: string; unit: string; integer: boolean;
+}
+
+export const getSettings = async () => {
+  const res = await api.get('/settings');
+  return res.data as { settings: SettingItem[]; system: any };
+};
+
+export const saveSettings = async (changes: Record<string, number>) => {
+  const res = await api.put('/settings', changes);
+  return res.data as { settings: SettingItem[] };
+};
+
+export const getUsers = async () => {
+  const res = await api.get('/auth/users');
+  return res.data as Record<string, string>;
+};
+
+export const saveUser = async (username: string, password: string, role: string) => {
+  const res = await api.post('/auth/users', { username, password, role });
+  return res.data as Record<string, string>;
+};
+
+export const deleteUser = async (username: string) => {
+  const res = await api.delete(`/auth/users/${encodeURIComponent(username)}`);
+  return res.data as Record<string, string>;
+};
+
+// WebSocket stream for one junction
+export const connectWebSocket = (intersectionId: string, onMessage: (data: any) => void) => {
+  const ws = new WebSocket(`ws://localhost:8000/ws/live?intersection_id=${encodeURIComponent(intersectionId)}`);
   ws.onmessage = (event) => {
     const data = JSON.parse(event.data);
     onMessage(data);
   };
-  ws.onerror = (err) => console.error('WebSocket error:', err);
+  // Closing a socket that is still connecting (React StrictMode mounts pages twice in development)
+  // fires an error event; only report errors on sockets we did not close ourselves.
+  let closedByUs = false;
+  const close = ws.close.bind(ws);
+  ws.close = (...args: Parameters<WebSocket['close']>) => { closedByUs = true; close(...args); };
+  ws.onerror = (err) => { if (!closedByUs) console.error('WebSocket error:', err); };
   return ws;
 };

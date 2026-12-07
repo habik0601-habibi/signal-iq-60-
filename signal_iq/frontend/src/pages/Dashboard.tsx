@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Activity, Clock, ActivitySquare, MapPin, Video, Navigation, AlertTriangle } from 'lucide-react';
-import { intersections, Intersection, EDGE_INTERSECTION_ID } from '../data/intersections';
+import { intersections, Intersection } from '../data/intersections';
 import { getMetrics, getIntersections } from '../api/client';
 
 interface Props {
@@ -21,13 +21,15 @@ export default function Dashboard({ onSelect }: Props) {
     return () => clearInterval(interval);
   }, []);
 
-  // The edge-connected site shows its real state; the others are static demo entries.
+  // A junction whose edge controller has reported shows its real state; the others are static demo entries.
+  const isLive = (it: Intersection) => it.id in edges;
   const liveStatus = (it: Intersection): Intersection['status'] => {
-    if (it.id !== EDGE_INTERSECTION_ID) return it.status;
+    if (!isLive(it)) return it.status;
     const e = edges[it.id];
     if (!e?.online) return 'offline';
     return e.control === 'ai' ? 'active' : 'manual';
   };
+  const liveCount = intersections.filter((it) => edges[it.id]?.online).length;
 
   return (
     <div className="container">
@@ -44,7 +46,7 @@ export default function Dashboard({ onSelect }: Props) {
       {/* Global Stats */}
       {metrics && (
         <div className="grid-3" style={{ marginBottom: '48px' }}>
-          <StatCard icon={<Clock color="var(--neon-blue)" size={28} />} label="System-wide Avg Wait Time" value={`${metrics.global_avg_wait}s`} color="var(--neon-blue)" />
+          <StatCard icon={<Clock color="var(--neon-blue)" size={28} />} label={`Avg wait · ${liveCount} live junction${liveCount === 1 ? '' : 's'}`} value={`${metrics.global_avg_wait}s`} color="var(--neon-blue)" />
           <StatCard icon={<Activity color="var(--neon-green)" size={28} />} label="Network Throughput" value={`${metrics.global_throughput} veh/h`} color="var(--neon-green)" />
           <StatCard icon={<ActivitySquare color="#a78bfa" size={28} />} label="System Uptime" value={`${Math.round(metrics.uptime_seconds / 60)}m`} color="#a78bfa" />
         </div>
@@ -70,12 +72,18 @@ export default function Dashboard({ onSelect }: Props) {
                   <MapPin size={14} /> {intersection.location}
                 </p>
               </div>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
               <span className={`badge ${intersection.status}`}>
                 {intersection.status === 'active' && <span className="signal-dot signal-green" style={{width: 8, height: 8}}></span>}
                 {intersection.status === 'manual' && <span className="signal-dot signal-yellow" style={{width: 8, height: 8}}></span>}
                 {intersection.status === 'offline' && <span className="signal-dot signal-red" style={{width: 8, height: 8}}></span>}
                 {intersection.status === 'active' ? 'Autonomous' : intersection.status === 'manual' ? 'Manual Override' : 'System Offline'}
               </span>
+              <span className={`kind-tag ${isLive(intersection) ? 'kind-system' : ''}`}
+                title={isLive(intersection) ? 'An edge controller reports for this junction' : 'Static demo entry: no edge controller connected'}>
+                {isLive(intersection) ? 'edge connected' : 'demo entry'}
+              </span>
+              </div>
             </div>
             
             <div style={{ display: 'flex', gap: '24px', marginTop: '24px', color: 'var(--text-secondary)', fontSize: '14px' }}>

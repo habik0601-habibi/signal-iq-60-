@@ -163,6 +163,28 @@ class TrafficLog:
             (iid, since))
         return {"hour": rows[0]["hour"], "avg_queue": round(rows[0]["q"] or 0.0, 2)} if rows else None
 
+    def heatmap(self, iid: str, since: float) -> list[dict[str, Any]]:
+        """
+        Congestion hotspots (M-18, reduced form): one cell per approach x local clock hour,
+        with the mean stopped vehicles, mean vehicles, sample count and congestion alerts.
+        There is no accident data, so "hotspot" here means recurring congestion.
+        """
+        hour = "CAST(strftime('%H', ts, 'unixepoch', 'localtime') AS INTEGER)"
+        cells = {(r["lane"], r["hour"]): {"lane": r["lane"], "hour": r["hour"], "samples": r["n"],
+                                          "avg_queue": round(r["q"] or 0.0, 2), "avg_count": round(r["c"] or 0.0, 2),
+                                          "congestion_alerts": 0}
+                 for r in self._rows(
+                     f"SELECT lane, {hour} AS hour, COUNT(*) AS n, AVG(queue) AS q, AVG(count) AS c FROM samples "
+                     "WHERE intersection_id = ? AND ts >= ? GROUP BY lane, hour", (iid, since))}
+        for r in self._rows(
+                f"SELECT lane, {hour} AS hour, COUNT(*) AS n FROM events "
+                "WHERE intersection_id = ? AND ts >= ? AND kind = 'congestion' AND lane IS NOT NULL GROUP BY lane, hour",
+                (iid, since)):
+            cell = cells.setdefault((r["lane"], r["hour"]), {"lane": r["lane"], "hour": r["hour"], "samples": 0,
+                                                              "avg_queue": 0.0, "avg_count": 0.0, "congestion_alerts": 0})
+            cell["congestion_alerts"] = r["n"]
+        return sorted(cells.values(), key=lambda c: (c["lane"], c["hour"]))
+
     def close(self) -> None:
         with self._lock:
             self._db.close()

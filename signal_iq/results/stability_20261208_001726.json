@@ -1,0 +1,1361 @@
+{
+ "summary": {
+  "minutes": 5.0,
+  "polls": 60,
+  "failed_polls": 0,
+  "health_ms_p50": 2.9,
+  "health_ms_max": 106.5,
+  "intersections_ms_p50": 2.2,
+  "edges": {
+   "int-001": {
+    "online_share": 1.0,
+    "decisions_made": 53
+   },
+   "int-002": {
+    "online_share": 1.0,
+    "decisions_made": 59
+   }
+  },
+  "server_mb_start": 426.3,
+  "server_mb_end": 422.7,
+  "server_mb_max": 427.1,
+  "edge_mb_start": [
+   371.2,
+   4.7,
+   355.0,
+   4.7
+  ],
+  "edge_mb_end": [
+   364.7,
+   4.7,
+   350.9,
+   4.7
+  ],
+  "log_errors": {
+   "C:/Users/habik/AppData/Local/Temp/claude/s/321981781692/scratchpad/stab3_edge1.log": 0,
+   "C:/Users/habik/AppData/Local/Temp/claude/s/321981781692/scratchpad/stab3_edge2.log": 0
+  }
+ },
+ "polls": [
+  {
+   "t": 0.0,
+   "health_ms": 14.59369994699955,
+   "intersections_ms": 1.6756998375058174,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 4
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 4
+    }
+   },
+   "server_mb": 426.2734375,
+   "edge_mb": [
+    371.1796875,
+    4.66015625,
+    354.9765625,
+    4.65234375
+   ]
+  },
+  {
+   "t": 5.0,
+   "health_ms": 1.8707001581788063,
+   "intersections_ms": 1.4182000886648893,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 5
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 5
+    }
+   },
+   "server_mb": 426.2734375,
+   "edge_mb": [
+    371.1796875,
+    4.66015625,
+    354.9765625,
+    4.65234375
+   ]
+  },
+  {
+   "t": 10.0,
+   "health_ms": 1.747499918565154,
+   "intersections_ms": 1.4243999030441046,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 6
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 6
+    }
+   },
+   "server_mb": 426.2734375,
+   "edge_mb": [
+    371.1796875,
+    4.66015625,
+    355.05859375,
+    4.65234375
+   ]
+  },
+  {
+   "t": 15.0,
+   "health_ms": 5.106900120154023,
+   "intersections_ms": 3.075100015848875,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 7
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 7
+    }
+   },
+   "server_mb": 426.34375,
+   "edge_mb": [
+    371.1796875,
+    4.66015625,
+    355.05859375,
+    4.65234375
+   ]
+  },
+  {
+   "t": 20.0,
+   "health_ms": 6.079100072383881,
+   "intersections_ms": 3.3245000522583723,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 8
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 8
+    }
+   },
+   "server_mb": 426.40234375,
+   "edge_mb": [
+    371.18359375,
+    4.66015625,
+    355.05859375,
+    4.65234375
+   ]
+  },
+  {
+   "t": 25.0,
+   "health_ms": 6.652000127360225,
+   "intersections_ms": 5.595599999651313,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 9
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 9
+    }
+   },
+   "server_mb": 426.46484375,
+   "edge_mb": [
+    371.18359375,
+    4.66015625,
+    355.05859375,
+    4.65234375
+   ]
+  },
+  {
+   "t": 30.1,
+   "health_ms": 5.666499957442284,
+   "intersections_ms": 4.166599828749895,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 10
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 10
+    }
+   },
+   "server_mb": 426.46484375,
+   "edge_mb": [
+    371.12109375,
+    4.66015625,
+    354.99609375,
+    4.65234375
+   ]
+  },
+  {
+   "t": 35.1,
+   "health_ms": 1.7816000618040562,
+   "intersections_ms": 1.188300084322691,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 11
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 11
+    }
+   },
+   "server_mb": 426.46484375,
+   "edge_mb": [
+    371.12109375,
+    4.66015625,
+    354.99609375,
+    4.65234375
+   ]
+  },
+  {
+   "t": 40.1,
+   "health_ms": 5.304199876263738,
+   "intersections_ms": 4.386499989777803,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 12
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 12
+    }
+   },
+   "server_mb": 426.46484375,
+   "edge_mb": [
+    371.12109375,
+    4.66015625,
+    354.99609375,
+    4.65234375
+   ]
+  },
+  {
+   "t": 45.1,
+   "health_ms": 5.81570016220212,
+   "intersections_ms": 4.624600056558847,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 13
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 13
+    }
+   },
+   "server_mb": 426.46484375,
+   "edge_mb": [
+    371.12109375,
+    4.66015625,
+    354.99609375,
+    4.65234375
+   ]
+  },
+  {
+   "t": 50.1,
+   "health_ms": 5.5964000057429075,
+   "intersections_ms": 4.61519998498261,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 14
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 14
+    }
+   },
+   "server_mb": 426.53125,
+   "edge_mb": [
+    371.12109375,
+    4.66015625,
+    354.99609375,
+    4.65234375
+   ]
+  },
+  {
+   "t": 55.1,
+   "health_ms": 6.326799979433417,
+   "intersections_ms": 4.888399969786406,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 15
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 15
+    }
+   },
+   "server_mb": 426.66796875,
+   "edge_mb": [
+    371.12109375,
+    4.66015625,
+    355.0,
+    4.65234375
+   ]
+  },
+  {
+   "t": 60.1,
+   "health_ms": 6.104700034484267,
+   "intersections_ms": 5.842899903655052,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 16
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 16
+    }
+   },
+   "server_mb": 426.67578125,
+   "edge_mb": [
+    371.1484375,
+    4.66015625,
+    355.0,
+    4.65234375
+   ]
+  },
+  {
+   "t": 65.1,
+   "health_ms": 1.6878999304026365,
+   "intersections_ms": 1.2570000253617764,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 17
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 17
+    }
+   },
+   "server_mb": 426.72265625,
+   "edge_mb": [
+    371.1484375,
+    4.66015625,
+    355.0,
+    4.65234375
+   ]
+  },
+  {
+   "t": 70.1,
+   "health_ms": 4.563699942082167,
+   "intersections_ms": 3.881199983879924,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 18
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 18
+    }
+   },
+   "server_mb": 426.7265625,
+   "edge_mb": [
+    371.1484375,
+    4.66015625,
+    355.0,
+    4.65234375
+   ]
+  },
+  {
+   "t": 75.1,
+   "health_ms": 5.85560011677444,
+   "intersections_ms": 2.7316000778228045,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 19
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 19
+    }
+   },
+   "server_mb": 426.73046875,
+   "edge_mb": [
+    371.1328125,
+    4.66015625,
+    355.0703125,
+    4.65234375
+   ]
+  },
+  {
+   "t": 80.2,
+   "health_ms": 6.173900095745921,
+   "intersections_ms": 3.6216999869793653,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 20
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 19
+    }
+   },
+   "server_mb": 426.73046875,
+   "edge_mb": [
+    371.1328125,
+    4.66015625,
+    355.0703125,
+    4.65234375
+   ]
+  },
+  {
+   "t": 85.2,
+   "health_ms": 1.8060000147670507,
+   "intersections_ms": 1.2432998046278954,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 21
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 19
+    }
+   },
+   "server_mb": 426.86328125,
+   "edge_mb": [
+    371.1328125,
+    4.66015625,
+    355.0703125,
+    4.65234375
+   ]
+  },
+  {
+   "t": 90.2,
+   "health_ms": 6.36200001463294,
+   "intersections_ms": 4.542599897831678,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 22
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 19
+    }
+   },
+   "server_mb": 426.86328125,
+   "edge_mb": [
+    371.1328125,
+    4.66015625,
+    355.0703125,
+    4.65234375
+   ]
+  },
+  {
+   "t": 95.2,
+   "health_ms": 1.6405999194830656,
+   "intersections_ms": 1.3208999298512936,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 23
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 20
+    }
+   },
+   "server_mb": 426.86328125,
+   "edge_mb": [
+    371.1328125,
+    4.66015625,
+    355.0703125,
+    4.65234375
+   ]
+  },
+  {
+   "t": 100.2,
+   "health_ms": 1.626000041142106,
+   "intersections_ms": 1.2451999355107546,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 24
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 21
+    }
+   },
+   "server_mb": 426.86328125,
+   "edge_mb": [
+    371.1328125,
+    4.66015625,
+    355.0703125,
+    4.65234375
+   ]
+  },
+  {
+   "t": 105.2,
+   "health_ms": 5.753899924457073,
+   "intersections_ms": 3.107300028204918,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 25
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 22
+    }
+   },
+   "server_mb": 426.8671875,
+   "edge_mb": [
+    371.1328125,
+    4.66015625,
+    355.0703125,
+    4.65234375
+   ]
+  },
+  {
+   "t": 110.2,
+   "health_ms": 5.296200048178434,
+   "intersections_ms": 2.920200116932392,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 26
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 23
+    }
+   },
+   "server_mb": 426.8671875,
+   "edge_mb": [
+    371.1328125,
+    4.66015625,
+    355.0703125,
+    4.65234375
+   ]
+  },
+  {
+   "t": 115.2,
+   "health_ms": 106.50860005989671,
+   "intersections_ms": 1.6509001143276691,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 27
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 24
+    }
+   },
+   "server_mb": 426.8671875,
+   "edge_mb": [
+    371.1328125,
+    4.66015625,
+    355.0703125,
+    4.65234375
+   ]
+  },
+  {
+   "t": 120.3,
+   "health_ms": 20.237700082361698,
+   "intersections_ms": 1.4237998984754086,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 28
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 25
+    }
+   },
+   "server_mb": 426.99609375,
+   "edge_mb": [
+    371.1328125,
+    4.66015625,
+    355.0703125,
+    4.65234375
+   ]
+  },
+  {
+   "t": 125.3,
+   "health_ms": 2.760699950158596,
+   "intersections_ms": 3.374699968844652,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 29
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 26
+    }
+   },
+   "server_mb": 427.13671875,
+   "edge_mb": [
+    371.13671875,
+    4.66015625,
+    355.0703125,
+    4.65234375
+   ]
+  },
+  {
+   "t": 130.3,
+   "health_ms": 1.6151000745594501,
+   "intersections_ms": 1.2141000479459763,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 30
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 27
+    }
+   },
+   "server_mb": 420.64453125,
+   "edge_mb": [
+    364.48828125,
+    4.64453125,
+    350.80859375,
+    4.63671875
+   ]
+  },
+  {
+   "t": 135.3,
+   "health_ms": 4.01019980199635,
+   "intersections_ms": 4.099800018593669,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 31
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 28
+    }
+   },
+   "server_mb": 420.76171875,
+   "edge_mb": [
+    364.48828125,
+    4.64453125,
+    350.80859375,
+    4.63671875
+   ]
+  },
+  {
+   "t": 140.4,
+   "health_ms": 5.963300121948123,
+   "intersections_ms": 4.43269987590611,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 32
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 29
+    }
+   },
+   "server_mb": 420.87890625,
+   "edge_mb": [
+    364.48046875,
+    4.64453125,
+    350.80859375,
+    4.63671875
+   ]
+  },
+  {
+   "t": 145.4,
+   "health_ms": 1.5807999297976494,
+   "intersections_ms": 1.1777000036090612,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 33
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 30
+    }
+   },
+   "server_mb": 420.99609375,
+   "edge_mb": [
+    364.484375,
+    4.64453125,
+    350.80859375,
+    4.63671875
+   ]
+  },
+  {
+   "t": 150.4,
+   "health_ms": 5.618100054562092,
+   "intersections_ms": 3.8453000597655773,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 34
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 31
+    }
+   },
+   "server_mb": 421.171875,
+   "edge_mb": [
+    364.49609375,
+    4.64453125,
+    350.80859375,
+    4.63671875
+   ]
+  },
+  {
+   "t": 155.4,
+   "health_ms": 1.558799995109439,
+   "intersections_ms": 1.2338999658823013,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 35
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 32
+    }
+   },
+   "server_mb": 421.2890625,
+   "edge_mb": [
+    364.5,
+    4.64453125,
+    350.80859375,
+    4.63671875
+   ]
+  },
+  {
+   "t": 160.4,
+   "health_ms": 4.803899908438325,
+   "intersections_ms": 4.055199911817908,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 36
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 33
+    }
+   },
+   "server_mb": 421.41015625,
+   "edge_mb": [
+    364.5,
+    4.64453125,
+    350.80859375,
+    4.63671875
+   ]
+  },
+  {
+   "t": 165.4,
+   "health_ms": 1.9390999805182219,
+   "intersections_ms": 1.1787000112235546,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 37
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 34
+    }
+   },
+   "server_mb": 421.54296875,
+   "edge_mb": [
+    364.5,
+    4.64453125,
+    350.80859375,
+    4.63671875
+   ]
+  },
+  {
+   "t": 170.4,
+   "health_ms": 5.81509992480278,
+   "intersections_ms": 4.642300074920058,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 38
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 35
+    }
+   },
+   "server_mb": 421.68359375,
+   "edge_mb": [
+    364.5,
+    4.64453125,
+    350.80859375,
+    4.63671875
+   ]
+  },
+  {
+   "t": 175.4,
+   "health_ms": 6.3436999917030334,
+   "intersections_ms": 6.575600011274219,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 39
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 36
+    }
+   },
+   "server_mb": 421.8203125,
+   "edge_mb": [
+    364.5,
+    4.64453125,
+    350.80859375,
+    4.63671875
+   ]
+  },
+  {
+   "t": 180.4,
+   "health_ms": 2.642399864271283,
+   "intersections_ms": 2.0101999398320913,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 40
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 37
+    }
+   },
+   "server_mb": 421.8203125,
+   "edge_mb": [
+    364.5,
+    4.64453125,
+    350.80859375,
+    4.63671875
+   ]
+  },
+  {
+   "t": 185.4,
+   "health_ms": 5.992299877107143,
+   "intersections_ms": 3.185699926689267,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 41
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 38
+    }
+   },
+   "server_mb": 421.8203125,
+   "edge_mb": [
+    364.5,
+    4.64453125,
+    350.80859375,
+    4.63671875
+   ]
+  },
+  {
+   "t": 190.4,
+   "health_ms": 1.7713000997900963,
+   "intersections_ms": 1.475099939852953,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 42
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 39
+    }
+   },
+   "server_mb": 421.8203125,
+   "edge_mb": [
+    364.5,
+    4.64453125,
+    350.80859375,
+    4.63671875
+   ]
+  },
+  {
+   "t": 195.4,
+   "health_ms": 1.925900112837553,
+   "intersections_ms": 1.7499998211860657,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 43
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 40
+    }
+   },
+   "server_mb": 421.8203125,
+   "edge_mb": [
+    364.5,
+    4.64453125,
+    350.80859375,
+    4.63671875
+   ]
+  },
+  {
+   "t": 200.4,
+   "health_ms": 1.576900016516447,
+   "intersections_ms": 1.3923998922109604,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 44
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 41
+    }
+   },
+   "server_mb": 421.8203125,
+   "edge_mb": [
+    364.5,
+    4.64453125,
+    350.80859375,
+    4.63671875
+   ]
+  },
+  {
+   "t": 205.4,
+   "health_ms": 1.8130000680685043,
+   "intersections_ms": 1.6061000060290098,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 45
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 42
+    }
+   },
+   "server_mb": 421.8203125,
+   "edge_mb": [
+    364.5,
+    4.64453125,
+    350.80859375,
+    4.63671875
+   ]
+  },
+  {
+   "t": 210.5,
+   "health_ms": 1.9368999637663364,
+   "intersections_ms": 2.0288999658077955,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 46
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 43
+    }
+   },
+   "server_mb": 421.8203125,
+   "edge_mb": [
+    364.5,
+    4.64453125,
+    350.80859375,
+    4.63671875
+   ]
+  },
+  {
+   "t": 215.5,
+   "health_ms": 2.0795001182705164,
+   "intersections_ms": 1.9336999393999577,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 47
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 44
+    }
+   },
+   "server_mb": 421.8203125,
+   "edge_mb": [
+    364.5,
+    4.64453125,
+    350.80859375,
+    4.63671875
+   ]
+  },
+  {
+   "t": 220.5,
+   "health_ms": 1.790100010111928,
+   "intersections_ms": 1.265999861061573,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 48
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 45
+    }
+   },
+   "server_mb": 421.8203125,
+   "edge_mb": [
+    364.5,
+    4.64453125,
+    350.80859375,
+    4.63671875
+   ]
+  },
+  {
+   "t": 225.5,
+   "health_ms": 2.1403999999165535,
+   "intersections_ms": 1.6012000851333141,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 49
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 45
+    }
+   },
+   "server_mb": 421.890625,
+   "edge_mb": [
+    364.5,
+    4.64453125,
+    350.80859375,
+    4.63671875
+   ]
+  },
+  {
+   "t": 230.5,
+   "health_ms": 2.24609998986125,
+   "intersections_ms": 2.6829999405890703,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 50
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 45
+    }
+   },
+   "server_mb": 422.27734375,
+   "edge_mb": [
+    364.5,
+    4.64453125,
+    350.80859375,
+    4.63671875
+   ]
+  },
+  {
+   "t": 235.5,
+   "health_ms": 2.155900001525879,
+   "intersections_ms": 2.518800087273121,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 51
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 45
+    }
+   },
+   "server_mb": 422.27734375,
+   "edge_mb": [
+    364.5,
+    4.64453125,
+    350.80859375,
+    4.63671875
+   ]
+  },
+  {
+   "t": 240.5,
+   "health_ms": 1.7631000373512506,
+   "intersections_ms": 1.2273997999727726,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 52
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 46
+    }
+   },
+   "server_mb": 422.27734375,
+   "edge_mb": [
+    364.65625,
+    4.734375,
+    350.95703125,
+    4.7265625
+   ]
+  },
+  {
+   "t": 245.5,
+   "health_ms": 3.386500058695674,
+   "intersections_ms": 2.276299986988306,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 53
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 47
+    }
+   },
+   "server_mb": 422.27734375,
+   "edge_mb": [
+    364.65625,
+    4.734375,
+    350.95703125,
+    4.7265625
+   ]
+  },
+  {
+   "t": 250.5,
+   "health_ms": 1.7416998744010925,
+   "intersections_ms": 1.2320999521762133,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 54
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 48
+    }
+   },
+   "server_mb": 422.28125,
+   "edge_mb": [
+    364.65625,
+    4.734375,
+    350.95703125,
+    4.7265625
+   ]
+  },
+  {
+   "t": 255.5,
+   "health_ms": 3.026300109922886,
+   "intersections_ms": 3.6957000847905874,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 55
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 49
+    }
+   },
+   "server_mb": 422.28125,
+   "edge_mb": [
+    364.65625,
+    4.734375,
+    350.95703125,
+    4.7265625
+   ]
+  },
+  {
+   "t": 260.5,
+   "health_ms": 2.236299915239215,
+   "intersections_ms": 1.6874000430107117,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 56
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 50
+    }
+   },
+   "server_mb": 422.28125,
+   "edge_mb": [
+    364.65625,
+    4.734375,
+    350.95703125,
+    4.7265625
+   ]
+  },
+  {
+   "t": 265.5,
+   "health_ms": 5.296199815347791,
+   "intersections_ms": 4.091900074854493,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 57
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 51
+    }
+   },
+   "server_mb": 422.28125,
+   "edge_mb": [
+    364.69921875,
+    4.734375,
+    350.95703125,
+    4.7265625
+   ]
+  },
+  {
+   "t": 270.5,
+   "health_ms": 1.667400123551488,
+   "intersections_ms": 1.1845999397337437,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 58
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 52
+    }
+   },
+   "server_mb": 422.28125,
+   "edge_mb": [
+    364.69921875,
+    4.734375,
+    350.95703125,
+    4.7265625
+   ]
+  },
+  {
+   "t": 275.5,
+   "health_ms": 1.6290999483317137,
+   "intersections_ms": 1.4585000462830067,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 59
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 53
+    }
+   },
+   "server_mb": 422.28125,
+   "edge_mb": [
+    364.69921875,
+    4.734375,
+    350.95703125,
+    4.7265625
+   ]
+  },
+  {
+   "t": 280.5,
+   "health_ms": 1.9515000749379396,
+   "intersections_ms": 1.249199965968728,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 60
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 54
+    }
+   },
+   "server_mb": 422.34375,
+   "edge_mb": [
+    364.69921875,
+    4.734375,
+    350.95703125,
+    4.7265625
+   ]
+  },
+  {
+   "t": 285.5,
+   "health_ms": 2.051600022241473,
+   "intersections_ms": 1.5700000803917646,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 61
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 55
+    }
+   },
+   "server_mb": 422.48046875,
+   "edge_mb": [
+    364.69921875,
+    4.734375,
+    350.9453125,
+    4.7265625
+   ]
+  },
+  {
+   "t": 290.5,
+   "health_ms": 4.345499910414219,
+   "intersections_ms": 3.0078000854700804,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 62
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 56
+    }
+   },
+   "server_mb": 422.625,
+   "edge_mb": [
+    364.69921875,
+    4.734375,
+    350.9453125,
+    4.7265625
+   ]
+  },
+  {
+   "t": 295.5,
+   "health_ms": 3.2434999011456966,
+   "intersections_ms": 2.7657998725771904,
+   "edges": {
+    "int-002": {
+     "online": true,
+     "decisions": 63
+    },
+    "int-001": {
+     "online": true,
+     "decisions": 57
+    }
+   },
+   "server_mb": 422.69140625,
+   "edge_mb": [
+    364.69921875,
+    4.734375,
+    350.9453125,
+    4.7265625
+   ]
+  }
+ ]
+}

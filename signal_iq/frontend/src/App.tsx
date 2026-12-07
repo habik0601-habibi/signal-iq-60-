@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { BarChart3, LayoutGrid, LogOut, UserCircle } from 'lucide-react';
+import { BarChart3, LayoutGrid, LogOut, Settings as SettingsIcon, UserCircle } from 'lucide-react';
 import Dashboard from './pages/Dashboard';
 import IntersectionDetail from './pages/IntersectionDetail';
 import Analytics from './pages/Analytics';
 import Login from './pages/Login';
+import Settings from './pages/Settings';
 import { Intersection } from './data/intersections';
 import { loadSession, logout, Session, setUnauthorizedHandler } from './api/client';
 
-type View = 'dashboard' | 'analytics';
+type View = 'dashboard' | 'analytics' | 'settings';
 
 function App() {
   const [session, setSession] = useState<Session | null>(loadSession());
@@ -38,6 +39,9 @@ function App() {
           <button className={`nav-tab ${view === 'analytics' ? 'active' : ''}`} onClick={() => go('analytics')}>
             <BarChart3 size={15} /> Analytics &amp; reports
           </button>
+          <button className={`nav-tab ${view === 'settings' ? 'active' : ''}`} onClick={() => go('settings')}>
+            <SettingsIcon size={15} /> Settings
+          </button>
           <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 12, fontSize: 14 }}>
             <span style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--text-secondary)' }}>
               <UserCircle size={16} /> {session.username}
@@ -50,7 +54,9 @@ function App() {
         </div>
       </header>
 
-      {view === 'analytics' ? (
+      {view === 'settings' ? (
+        <Settings session={session} />
+      ) : view === 'analytics' ? (
         <Analytics />
       ) : selectedIntersection ? (
         <IntersectionDetail

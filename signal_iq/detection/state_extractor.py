@@ -16,11 +16,11 @@ from signal_iq.config import DENSITY_HIGH_AT, DENSITY_MEDIUM_AT, MAX_VEHICLES_PE
 logger = logging.getLogger(__name__)
 
 
-def density_level(count: float) -> str:
+def density_level(count: float, medium_at: float = DENSITY_MEDIUM_AT, high_at: float = DENSITY_HIGH_AT) -> str:
     """Low / Medium / High label for the vehicles in one approach's camera zone (FR-10)."""
-    if count >= DENSITY_HIGH_AT:
+    if count >= high_at:
         return "High"
-    if count >= DENSITY_MEDIUM_AT:
+    if count >= medium_at:
         return "Medium"
     return "Low"
 

@@ -6,6 +6,7 @@ import {
 import { exportUrl, getAnalytics, getEvents } from '../api/client';
 import { APPROACHES, intersections, EDGE_INTERSECTION_ID } from '../data/intersections';
 import EventLog from '../components/EventLog';
+import Heatmap from '../components/Heatmap';
 
 const LANES = ['lane_0', 'lane_1', 'lane_2', 'lane_3'];
 const COLOURS = ['#38bdf8', '#22c55e', '#f59e0b', '#a78bfa'];
@@ -21,15 +22,16 @@ const TOOLTIP = { contentStyle: { background: '#0F172A', border: '1px solid #334
 
 export default function Analytics() {
   const [minutes, setMinutes] = useState(60);
+  const [iid, setIid] = useState(EDGE_INTERSECTION_ID);
   const [data, setData] = useState<any>(null);
   const [events, setEvents] = useState<any[]>([]);
   const [error, setError] = useState('');
-  const site = intersections.find((i) => i.id === EDGE_INTERSECTION_ID);
+  const site = intersections.find((i) => i.id === iid);
 
   const load = () => {
-    getAnalytics(minutes).then((d) => { setData(d); setError(''); })
+    getAnalytics(iid, minutes).then((d) => { setData(d); setError(''); })
       .catch((e) => setError(e?.response?.data?.detail || 'Cannot load analytics from the server.'));
-    getEvents(50, minutes).then(setEvents).catch(() => {});
+    getEvents(iid, 50, minutes).then(setEvents).catch(() => {});
   };
 
   useEffect(() => {
@@ -37,7 +39,7 @@ export default function Analytics() {
     const id = setInterval(load, 10000);
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [minutes]);
+  }, [minutes, iid]);
 
   const longRange = minutes > 1440;
   const tick = (t: number) => new Date(t * 1000).toLocaleString([], longRange
@@ -64,18 +66,21 @@ export default function Analytics() {
           </p>
         </div>
         <div className="no-print" style={{ marginLeft: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <select className="select-input" value={iid} onChange={(e) => setIid(e.target.value)} aria-label="Junction">
+            {intersections.map((it) => <option key={it.id} value={it.id}>{it.name}</option>)}
+          </select>
           <select className="select-input" value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}
             aria-label="Time range">
             {RANGES.map((r) => <option key={r.minutes} value={r.minutes}>{r.label}</option>)}
           </select>
           <button className="btn-primary" onClick={load}><RefreshCw size={15} /> Refresh</button>
-          <a className="btn-primary" href={exportUrl('samples.csv', minutes)} style={{ textDecoration: 'none' }}>
+          <a className="btn-primary" href={exportUrl('samples.csv', iid, minutes)} style={{ textDecoration: 'none' }}>
             <Download size={15} /> Traffic CSV
           </a>
-          <a className="btn-primary" href={exportUrl('events.csv', minutes)} style={{ textDecoration: 'none' }}>
+          <a className="btn-primary" href={exportUrl('events.csv', iid, minutes)} style={{ textDecoration: 'none' }}>
             <Download size={15} /> Events CSV
           </a>
-          <a className="btn-primary" href={exportUrl('report.pdf', minutes)} style={{ textDecoration: 'none' }}>
+          <a className="btn-primary" href={exportUrl('report.pdf', iid, minutes)} style={{ textDecoration: 'none' }}>
             <FileText size={15} /> PDF report
           </a>
           <button className="btn-primary" onClick={() => window.print()}><Printer size={15} /> Print</button>
@@ -129,6 +134,15 @@ export default function Analytics() {
                 ))}
               </LineChart>
             </ChartCard>
+          </div>
+
+          <div className="glass-card chart-card" style={{ marginBottom: 24 }}>
+            <h2>Congestion hotspots: mean stopped vehicles by hour of day</h2>
+            <Heatmap cells={data?.heatmap || []} />
+            <p style={{ color: 'var(--text-secondary)', fontSize: 12, marginTop: 8 }}>
+              Built from the stored 5-second samples over the selected period. There is no accident data, so a
+              hotspot here means congestion that recurs at the same approach and hour.
+            </p>
           </div>
 
           <div className="grid-2" style={{ marginBottom: 24 }}>

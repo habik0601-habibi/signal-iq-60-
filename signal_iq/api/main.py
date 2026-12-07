@@ -8,6 +8,9 @@ Endpoints
 POST /auth/login    — Username + password -> signed token and role.
 GET  /auth/me       — Who the token belongs to.
 GET  /auth/users    — List accounts (admin).
+POST /auth/users    — Create or update an account (admin).
+DELETE /auth/users/{name} — Remove an account (admin).
+GET/PUT /settings   — Alert thresholds and labels (read: viewer, change: admin).
 POST /analyze       — Decode a base64 frame, run detection + state extraction.
 GET  /signal        — Return current signal phase state.
 POST /override      — Force a lane green (relayed to the edge controller).       [operator]
@@ -15,14 +18,14 @@ POST /override/all-red  — Hold the intersection at all-red.                   
 POST /override/release  — Hand control back to the AI.                            [operator]
 POST /emergency     — Emergency-vehicle priority green on one approach.           [operator]
 POST /emergency/clear   — End emergency priority.                                 [operator]
-GET  /metrics       — Return performance metrics (wait time, throughput, etc.).
+GET  /metrics       — Network-wide metrics over every online edge (wait time, throughput, etc.).
 POST /edge/report   — Edge controller status, once a second; response carries operator commands.
 GET  /edge/{id}/frame/{lane} — Latest annotated camera frame from the edge (JPEG).
 GET  /intersections — Online / mode / control status per intersection.
 GET  /events        — Event log: operator actions, emergencies, alerts.           [viewer]
-GET  /analytics     — Stored history: time series and per-approach summary.       [viewer]
+GET  /analytics     — Stored history: time series, per-approach summary, hotspot heatmap. [viewer]
 GET  /export/samples.csv, /export/events.csv, /export/report.pdf                  [viewer]
-WS   /ws/live       — WebSocket stream of signal + metrics + alerts at 1-second intervals.
+WS   /ws/live?intersection_id=…  — Stream of signal + metrics + alerts for one junction, every second.
 
 Run with::
 
@@ -37,6 +40,7 @@ import csv
 import io
 import logging
 import time
+from collections import deque
 from contextlib import asynccontextmanager
 from typing import Any, Optional
 
@@ -60,20 +64,20 @@ from signal_iq.api.models import (
     OverrideRequest,
     OverrideResponse,
     SignalStateResponse,
+    UserRequest,
 )
+from signal_iq.api.settings import RuntimeSettings
 from signal_iq.config import (
     API_WS_INTERVAL,
     AUTH_ENABLED,
-    CONGESTION_HOLD_S,
-    CONGESTION_QUEUE,
     DB_PATH,
     DB_SAMPLE_EVERY_S,
     DEFAULT_NUM_LANES,
-    EDGE_OFFLINE_AFTER,
     INTERSECTION_ID,
     LOG_FORMAT,
     LOG_LEVEL,
     SECRET_PATH,
+    SETTINGS_PATH,
     USERS_PATH,
 )
 from signal_iq.controller.rule_based_controller import SignalController
@@ -109,8 +113,8 @@ class AppState:
         self.lane_queue: dict[str, float] = {f"lane_{i}": 0.0 for i in range(DEFAULT_NUM_LANES)}
         self.num_lanes: int = DEFAULT_NUM_LANES
 
-        # Active WebSocket connections
-        self.ws_clients: list[WebSocket] = []
+        # Active WebSocket connections -> the intersection each one watches
+        self.ws_clients: dict[WebSocket, str] = {}
 
         # Edge controllers (one per intersection)
         self.edge_reports: dict[str, dict] = {}
@@ -126,10 +130,12 @@ class AppState:
         self.last_decision: dict[str, float] = {}
         self.congested_since: dict[tuple[str, str], float] = {}
         self.congested: set[tuple[str, str]] = set()
+        self.count_history: dict[tuple[str, str], deque] = {}   # (iid, lane) -> (ts, count), last 2 min
 
         # Created on first use, so importing this module (or a test) touches no files
         self._log: Optional[TrafficLog] = None
         self._users: Optional[UserStore] = None
+        self._settings: Optional[RuntimeSettings] = None
 
     @property
     def log(self) -> TrafficLog:
@@ -143,8 +149,14 @@ class AppState:
             self._users = UserStore(USERS_PATH, SECRET_PATH)
         return self._users
 
+    @property
+    def settings(self) -> RuntimeSettings:
+        if self._settings is None:
+            self._settings = RuntimeSettings(SETTINGS_PATH)
+        return self._settings
+
     def edge_online(self, iid: str) -> bool:
-        return time.time() - self.edge_seen.get(iid, 0.0) < EDGE_OFFLINE_AFTER
+        return time.time() - self.edge_seen.get(iid, 0.0) < self.settings["edge_offline_after"]
 
     def issue(self, iid: str, command: dict) -> dict:
         self.command_seq += 1
@@ -247,6 +259,65 @@ async def list_users(user: dict = Depends(require("admin"))) -> dict[str, str]:
     return {name: u["role"] for name, u in app_state.users.users.items()}
 
 
+def _admins() -> list[str]:
+    return [n for n, u in app_state.users.users.items() if u["role"] == "admin"]
+
+
+@app.post("/auth/users", summary="Create an account or change its password / role")
+async def save_user(body: UserRequest, user: dict = Depends(require("admin"))) -> dict[str, str]:
+    if body.username in _admins() and body.role != "admin" and len(_admins()) == 1:
+        raise HTTPException(status_code=409, detail="Keep at least one admin account.")
+    existed = body.username in app_state.users.users
+    app_state.users.set_user(body.username, body.password, body.role)
+    app_state.log.add_event(INTERSECTION_ID, "user_updated" if existed else "user_created", user=user["username"],
+                            detail=f"{body.username} role={body.role}")
+    return {name: u["role"] for name, u in app_state.users.users.items()}
+
+
+@app.delete("/auth/users/{name}", summary="Remove an account")
+async def delete_user(name: str, user: dict = Depends(require("admin"))) -> dict[str, str]:
+    if name == user["username"]:
+        raise HTTPException(status_code=409, detail="You cannot remove the account you are signed in with.")
+    if name in _admins() and len(_admins()) == 1:
+        raise HTTPException(status_code=409, detail="Keep at least one admin account.")
+    if not app_state.users.remove_user(name):
+        raise HTTPException(status_code=404, detail=f"No account named {name}.")
+    app_state.log.add_event(INTERSECTION_ID, "user_removed", user=user["username"], detail=name)
+    return {n: u["role"] for n, u in app_state.users.users.items()}
+
+
+# ---------------------------------------------------------------------------
+# System settings (FR-32): alert thresholds and labels, never signal-timing safety limits
+# ---------------------------------------------------------------------------
+
+@app.get("/settings", summary="Alert thresholds and system information")
+async def get_settings(user: dict = Depends(require("viewer"))) -> dict[str, Any]:
+    return {
+        "settings": app_state.settings.describe(),
+        "system": {
+            "version": app.version,
+            "auth_enabled": AUTH_ENABLED,
+            "uptime_seconds": round(time.time() - app_state.start_time, 1),
+            "traffic_log": str(app_state.log.path),
+            "sample_every_s": DB_SAMPLE_EVERY_S,
+            "edges": {iid: _edge_status(iid).get("online", False) for iid in app_state.edge_seen},
+        },
+    }
+
+
+@app.put("/settings", summary="Change alert thresholds")
+async def put_settings(changes: dict[str, Any], user: dict = Depends(require("admin"))) -> dict[str, Any]:
+    before = dict(app_state.settings.values)
+    try:
+        after = app_state.settings.update(changes)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    diff = ", ".join(f"{k} {before[k]}->{after[k]}" for k in after if after[k] != before[k])
+    if diff:
+        app_state.log.add_event(INTERSECTION_ID, "settings_changed", user=user["username"], detail=diff)
+    return {"settings": app_state.settings.describe()}
+
+
 # ---------------------------------------------------------------------------
 # Helper: decode base64 frame to numpy array
 # ---------------------------------------------------------------------------
@@ -276,17 +347,46 @@ def _decode_frame(b64_str: str) -> np.ndarray:
 # Edge state -> dashboard message
 # ---------------------------------------------------------------------------
 
-def _edge_lane_metrics(report: dict) -> dict[str, LaneMetricsInfo]:
-    return {
-        k: LaneMetricsInfo(
+TREND_RECENT_S, TREND_WINDOW_S = 30.0, 120.0
+
+
+def _density(count: float) -> str:
+    st = app_state.settings
+    return density_level(count, st["density_medium_at"], st["density_high_at"])
+
+
+def _trend(iid: str, lane: str) -> tuple[Optional[str], Optional[float]]:
+    """Mean vehicles in the last 30 s against the 90 s before it (FR-27 trend indicator)."""
+    hist = app_state.count_history.get((iid, lane))
+    if not hist:
+        return None, None
+    now = hist[-1][0]
+    recent = [c for t, c in hist if now - t <= TREND_RECENT_S]
+    earlier = [c for t, c in hist if now - t > TREND_RECENT_S]
+    if len(earlier) < 20 or not recent:
+        return None, None            # not enough history yet
+    a, b = sum(recent) / len(recent), sum(earlier) / len(earlier)
+    change = round(a - b, 1)
+    if abs(change) < max(1.0, 0.15 * b):
+        return "steady", change
+    return ("up" if change > 0 else "down"), change
+
+
+def _edge_lane_metrics(report: dict, iid: Optional[str] = None) -> dict[str, LaneMetricsInfo]:
+    out = {}
+    for k, v in report["lanes"].items():
+        count = float(v.get("count") or 0.0)
+        trend, change = _trend(iid, k) if iid else (None, None)
+        out[k] = LaneMetricsInfo(
             avg_wait_time=float(v.get("avg_wait") or 0.0),
             throughput=int(v.get("passed") or 0),
             queue_length=float(v.get("queue") or 0.0),
-            count=float(v.get("count") or 0.0),
-            density_level=density_level(float(v.get("count") or 0.0)),
+            count=count,
+            density_level=_density(count),
+            trend=trend,
+            count_change=change,
         )
-        for k, v in report["lanes"].items()
-    }
+    return out
 
 
 def _edge_status(iid: str) -> dict[str, Any]:
@@ -324,10 +424,12 @@ def _alerts(iid: str) -> list[dict[str, Any]]:
                                "text": f"Camera on lane_{i} is not delivering frames; reconnecting."})
         if report.get("control") == "all_red":
             alerts.append({"level": "warning", "kind": "all_red", "text": "Operator all-red hold is active."})
+    st = app_state.settings
     for (i, lane) in sorted(app_state.congested):
         if i == iid:
             alerts.append({"level": "warning", "kind": "congestion", "lane": lane,
-                           "text": f"Congestion on {lane}: at least {CONGESTION_QUEUE} stopped vehicles for over {int(CONGESTION_HOLD_S)} s."})
+                           "text": f"Congestion on {lane}: at least {st['congestion_queue']} stopped vehicles "
+                                   f"for over {int(st['congestion_hold_s'])} s."})
     return alerts
 
 
@@ -337,7 +439,7 @@ def _live_message(iid: str) -> LiveUpdateMessage:
     if edge["online"]:
         report = app_state.edge_reports[iid]
         signal_state = {k: LaneSignalInfo(**v) for k, v in report["signal_state"].items()}
-        lane_metrics = _edge_lane_metrics(report)
+        lane_metrics = _edge_lane_metrics(report, iid)
     else:
         if app_state.phase_manager is not None:
             app_state.phase_manager.tick(API_WS_INTERVAL)
@@ -380,18 +482,23 @@ def _record(iid: str, data: dict) -> None:
         for lane, v in data["lanes"].items():
             count = float(v.get("count") or 0.0)
             rows.append((now, iid, lane, count, float(v.get("queue") or 0.0), float(v.get("avg_wait") or 0.0),
-                         data["signal_state"].get(lane, {}).get("signal"), density_level(count),
+                         data["signal_state"].get(lane, {}).get("signal"), _density(count),
                          data.get("control"), data.get("policy")))
         log.add_samples(rows)
 
+    st = app_state.settings
     for lane, v in data["lanes"].items():
         key, queue = (iid, lane), float(v.get("queue") or 0.0)
-        if queue >= CONGESTION_QUEUE:
+        hist = app_state.count_history.setdefault(key, deque())
+        hist.append((now, float(v.get("count") or 0.0)))
+        while hist and now - hist[0][0] > TREND_WINDOW_S:
+            hist.popleft()
+        if queue >= st["congestion_queue"]:
             start = app_state.congested_since.setdefault(key, now)
-            if now - start >= CONGESTION_HOLD_S and key not in app_state.congested:
+            if now - start >= st["congestion_hold_s"] and key not in app_state.congested:
                 app_state.congested.add(key)
                 log.add_event(iid, "congestion", lane, f"{queue:.0f} stopped vehicles for {now - start:.0f} s")
-        elif queue < CONGESTION_QUEUE / 2:
+        elif queue < st["congestion_queue"] / 2:
             app_state.congested_since.pop(key, None)
             if key in app_state.congested:
                 app_state.congested.discard(key)
@@ -403,9 +510,12 @@ def _check_edges() -> None:
     for iid in list(app_state.edge_seen):
         if app_state.edge_marked_online.get(iid) and not app_state.edge_online(iid):
             app_state.edge_marked_online[iid] = False
-            app_state.log.add_event(iid, "edge_offline", detail=f"no report for {EDGE_OFFLINE_AFTER:.0f} s")
+            app_state.log.add_event(iid, "edge_offline",
+                                    detail=f"no report for {app_state.settings['edge_offline_after']:.0f} s")
             for key in [k for k in app_state.congested if k[0] == iid]:
                 app_state.congested.discard(key)
+            for key in [k for k in app_state.count_history if k[0] == iid]:
+                app_state.count_history.pop(key)
 
 
 # ---------------------------------------------------------------------------
@@ -427,16 +537,17 @@ async def _ws_broadcast_loop() -> None:
         if not app_state.ws_clients:
             continue
 
-        payload = _live_message(INTERSECTION_ID).model_dump_json()
-
+        payloads: dict[str, str] = {}       # one message per watched intersection, shared by its viewers
         dead: list[WebSocket] = []
-        for ws in list(app_state.ws_clients):
+        for ws, iid in list(app_state.ws_clients.items()):
             try:
-                await ws.send_text(payload)
+                if iid not in payloads:
+                    payloads[iid] = _live_message(iid).model_dump_json()
+                await ws.send_text(payloads[iid])
             except Exception:
                 dead.append(ws)
         for ws in dead:
-            app_state.ws_clients.remove(ws)
+            app_state.ws_clients.pop(ws, None)
 
 
 # ---------------------------------------------------------------------------
@@ -482,7 +593,7 @@ async def analyze(request: AnalyzeRequest) -> AnalyzeResponse:
             count=v["count"],
             density=v["density"],
             queue_length=v["queue_length"],
-            density_level=density_level(v["count"]),
+            density_level=_density(v["count"]),
         )
         for k, v in state.items()
     }
@@ -662,17 +773,28 @@ async def intersections_status() -> dict[str, Any]:
 
 
 @app.get("/metrics", response_model=MetricsResponse, summary="Get performance metrics")
-async def get_metrics() -> MetricsResponse:
-    """Return aggregate traffic performance metrics across all lanes."""
-    if app_state.edge_online(INTERSECTION_ID):
-        lanes_edge = _edge_lane_metrics(app_state.edge_reports[INTERSECTION_ID])
-        t0, passed0 = app_state.edge_first[INTERSECTION_ID]
-        passed = sum(m.throughput for m in lanes_edge.values())
-        hours = max(time.time() - t0, 60.0) / 3600.0
+async def get_metrics(intersection_id: Optional[str] = None) -> MetricsResponse:
+    """
+    Network-wide metrics over every online edge (or one junction with ``intersection_id``):
+    mean wait across all approaches, summed throughput in vehicles per hour.
+    """
+    online = [iid for iid in app_state.edge_reports if app_state.edge_online(iid)
+              and (intersection_id is None or iid == intersection_id)]
+    if online:
+        lanes_all: list[LaneMetricsInfo] = []
+        throughput = 0
+        lanes_first: dict[str, LaneMetricsInfo] = {}
+        for iid in online:
+            lanes_edge = _edge_lane_metrics(app_state.edge_reports[iid], iid)
+            lanes_first = lanes_first or lanes_edge
+            lanes_all += lanes_edge.values()
+            t0, passed0 = app_state.edge_first[iid]
+            passed = sum(m.throughput for m in lanes_edge.values())
+            throughput += int((passed - passed0) / (max(time.time() - t0, 60.0) / 3600.0))
         return MetricsResponse(
-            lanes=lanes_edge,
-            global_avg_wait=round(sum(m.avg_wait_time for m in lanes_edge.values()) / max(len(lanes_edge), 1), 1),
-            global_throughput=int((passed - passed0) / hours),
+            lanes=lanes_first if len(online) == 1 else {},
+            global_avg_wait=round(sum(m.avg_wait_time for m in lanes_all) / max(len(lanes_all), 1), 1),
+            global_throughput=throughput,
             uptime_seconds=round(time.time() - app_state.start_time, 1),
         )
 
@@ -723,6 +845,7 @@ def _analytics(iid: str, minutes: int) -> dict[str, Any]:
         "events": log.event_counts(iid, since),
         "decisions": log.decision_count(iid, since),
         "busiest_hour": log.busiest_hour(iid, since),
+        "heatmap": log.heatmap(iid, since),
     }
 
 
@@ -784,7 +907,7 @@ async def websocket_live(websocket: WebSocket) -> None:
     objects at ``API_WS_INTERVAL`` second intervals until the client disconnects.
     """
     await websocket.accept()
-    app_state.ws_clients.append(websocket)
+    app_state.ws_clients[websocket] = websocket.query_params.get("intersection_id") or INTERSECTION_ID
     logger.info("WebSocket client connected. Total: %d", len(app_state.ws_clients))
     try:
         while True:
@@ -794,8 +917,7 @@ async def websocket_live(websocket: WebSocket) -> None:
     except WebSocketDisconnect:
         logger.info("WebSocket client disconnected.")
     finally:
-        if websocket in app_state.ws_clients:
-            app_state.ws_clients.remove(websocket)
+        app_state.ws_clients.pop(websocket, None)
 
 
 @app.get("/health", summary="Health check")

@@ -5,7 +5,7 @@ PDF traffic report for ``GET /export/report.pdf`` (built with matplotlib, which
 the project already uses, so no extra dependency).
 
 Page 1: summary table per approach and event counts.
-Page 2: queue and wait over time per approach.
+Page 2: queue and wait over time per approach, and the approach x hour hotspot heatmap.
 Page 3: most recent events.
 """
 
@@ -56,6 +56,26 @@ def _table(ax, header: list[str], rows: list[list[Any]], top: float, height: flo
             cell.PAD = 0.03
 
 
+def _heatmap(ax, cells: list[dict]) -> None:
+    """Approach x hour-of-day grid of mean stopped vehicles (the congestion hotspots)."""
+    import numpy as np
+
+    grid = np.full((len(LANES), 24), np.nan)
+    for c in cells:
+        if c["samples"]:
+            grid[int(c["lane"].split("_")[1]), c["hour"]] = c["avg_queue"]
+    ax.set_title("Congestion hotspots: mean stopped vehicles by hour of day")
+    if np.isnan(grid).all():
+        ax.text(0.5, 0.5, "no data", ha="center", va="center", transform=ax.transAxes, color="#777777")
+        ax.set_axis_off()
+        return
+    im = ax.imshow(np.ma.masked_invalid(grid), aspect="auto", cmap="YlOrRd", vmin=0)
+    ax.set_yticks(range(len(LANES)), APPROACHES)
+    ax.set_xticks(range(0, 24, 2), [f"{h:02d}" for h in range(0, 24, 2)])
+    ax.set_xlabel("Hour of day (blank = no data)")
+    plt.colorbar(im, ax=ax, fraction=0.03, pad=0.01)
+
+
 def build_report(data: dict, recent_events: list[dict], username: str) -> bytes:
     buf = io.BytesIO()
     now = time.time()
@@ -100,9 +120,9 @@ def build_report(data: dict, recent_events: list[dict], username: str) -> bytes:
         pdf.savefig(fig)
         plt.close(fig)
 
-        # ---- page 2: charts --------------------------------------------------
+        # ---- page 2: charts + hotspot heatmap -------------------------------
         series = data["series"]
-        fig, axes = plt.subplots(2, 1, figsize=A4)
+        fig, axes = plt.subplots(3, 1, figsize=A4, gridspec_kw={"height_ratios": [1, 1, 0.8]})
         for ax, key, label in ((axes[0], "queue", "Stopped vehicles"), (axes[1], "wait", "Average wait (s)")):
             for i, lane in enumerate(LANES):
                 pts = [(p["t"], p.get(f"{lane}_{key}")) for p in series if f"{lane}_{key}" in p]
@@ -117,6 +137,7 @@ def build_report(data: dict, recent_events: list[dict], username: str) -> bytes:
                 ax.legend(frameon=False, ncol=4)
             else:
                 ax.text(0.5, 0.5, "no data", ha="center", va="center", transform=ax.transAxes, color="#777777")
+        _heatmap(axes[2], data.get("heatmap") or [])
         fig.tight_layout(pad=3)
         pdf.savefig(fig)
         plt.close(fig)

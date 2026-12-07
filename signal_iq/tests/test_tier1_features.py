@@ -110,7 +110,7 @@ def test_density_labels():
 
 
 def test_congestion_alert_after_hold_time_and_clears(monkeypatch):
-    monkeypatch.setattr(api, "CONGESTION_HOLD_S", 0.0)
+    api.app_state.settings.values["congestion_hold_s"] = 0.0     # below the screen's minimum, test only
     tc = TestClient(api.app)
     perception = ScriptedPerception(queues=(14, 0, 0, 0))
     edge = make_edge(perception, client=ServerAdapter(tc))

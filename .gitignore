@@ -35,5 +35,6 @@ Thumbs.db
 signal_iq/data/signal_iq.db*
 signal_iq/data/users.json
 signal_iq/data/secret.key
+signal_iq/data/settings.json
 signal_iq/data/label_frames/
 signal_iq/models/checkpoints/

@@ -338,6 +338,10 @@ def main() -> None:
                      help="four sources: files, camera indices or RTSP URLs")
     src.add_argument("--sumo", metavar="PROFILE", help="closed-loop SUMO world: morning_rush, midday, evening_rush, night")
     ap.add_argument("--gui", action="store_true", help="show sumo-gui (with --sumo)")
+    ap.add_argument("--profiles", default=None, metavar="JSON",
+                    help="demand profile file for --sumo, e.g. signal_iq/data/islamabad_profiles.json")
+    ap.add_argument("--no-tracking", action="store_true",
+                    help="video: plain per-frame detection instead of ByteTrack tracking")
     ap.add_argument("--emergency-every", type=int, default=0, metavar="S",
                     help="SUMO only: send an ambulance through every S seconds to show emergency priority")
     ap.add_argument("--policy", choices=["rl", "rule", "fixed"], default="rl")
@@ -356,10 +360,11 @@ def main() -> None:
     executor = PhaseExecutor()
     if args.sumo:
         perception: Perception = SumoPerception(args.sumo, executor, gui=args.gui,
-                                                emergency_every=args.emergency_every)
+                                                emergency_every=args.emergency_every,
+                                                profiles_path=args.profiles)
         hour = args.hour if args.hour is not None else perception.profile.sample_hour(np.random.default_rng())
     else:
-        perception = VideoPerception(args.video, args.yolo)
+        perception = VideoPerception(args.video, args.yolo, tracking=not args.no_tracking)
         hour = args.hour
         if args.speed != 1.0:
             ap.error("--speed only applies to --sumo; video plays in real time")

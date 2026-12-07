@@ -107,7 +107,7 @@ SUMO_WARMUP_S: int = 90               # Unrecorded seconds before each episode's
 # Edge / central server
 # ---------------------------------------------------------------------------
 INTERSECTION_ID: str = "int-001"
-SERVER_URL: str = "http://localhost:8000"
+SERVER_URL: str = "http://127.0.0.1:8000"   # not "localhost": on Windows that name can take 0.4-2 s to connect (IPv6 first)
 EDGE_OFFLINE_AFTER: float = 5.0       # Seconds without a report before edge is "offline"
 CAMERA_RECONNECT_S: float = 5.0       # Retry interval for a lost live camera (FR-01: within 30 s)
 
@@ -126,6 +126,7 @@ CONGESTION_HOLD_S: float = 30.0       # ... when it lasts this long
 AUTH_ENABLED: bool = True
 USERS_PATH: str = str(_PKG_ROOT / "data" / "users.json")
 SECRET_PATH: str = str(_PKG_ROOT / "data" / "secret.key")
+SETTINGS_PATH: str = str(_PKG_ROOT / "data" / "settings.json")   # admin-editable alert thresholds
 TOKEN_HOURS: float = 12.0
 ROLES: list[str] = ["viewer", "operator", "admin"]   # each role can do everything the previous one can
 # Demo accounts created on first start when data/users.json does not exist.

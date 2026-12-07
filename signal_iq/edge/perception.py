@@ -6,8 +6,12 @@ Where the edge computer's per-approach counts and queues come from.
 ``VideoPerception``  YOLO on four camera feeds / recorded clips (N, E, S, W).
                      Queue = vehicles that did not move between two frames
                      ~0.3 s apart, so it measures stopped traffic, not just
-                     vehicles near the bottom of the frame.  The footage cannot react to
-                     our lights, so this runs in *shadow mode*.
+                     vehicles near the bottom of the frame.  With tracking on
+                     (default), ByteTrack gives each vehicle an ID, so the
+                     still-test matches the same vehicle, each stopped vehicle's
+                     wait is timed, and vehicles leaving the view are counted.
+                     The footage cannot react to our lights, so this runs in
+                     *shadow mode*.
 ``SumoPerception``   SUMO plays the world.  The lights we choose are applied
                      to SUMO, so traffic really responds - this is the
                      closed-loop proof that the agent reduces waiting time.
@@ -48,7 +52,7 @@ class Perception(ABC):
         """One second has passed with these lights showing."""
 
     def lane_metrics(self) -> Optional[list[dict]]:
-        """Ground-truth wait / throughput where available (simulation only)."""
+        """Measured wait / throughput per approach where available (SUMO ground truth, or video tracking)."""
         return None
 
     def frames(self) -> dict[str, str]:
@@ -191,11 +195,73 @@ def count_stopped(first: list[list[int]], second: list[list[int]], still_fractio
     return stopped
 
 
+def split_stopped(first: list[dict], second: list[dict], still_fraction: float = 0.25) -> tuple[int, set[int]]:
+    """
+    Stopped vehicles between two frames when detections may carry a tracker ``id``.
+    Tracked vehicles are compared with themselves (same ID); untracked ones fall back
+    to :func:`count_stopped`.  Returns (stopped count, IDs of stopped tracked vehicles).
+    """
+    prev = {d["id"]: d["bbox"] for d in first if d.get("id") is not None}
+    still: set[int] = set()
+    for d in second:
+        tid, b = d.get("id"), d["bbox"]
+        if tid is None or tid not in prev:
+            continue
+        p = prev[tid]
+        shift = math.hypot((b[0] + b[2] - p[0] - p[2]) / 2, (b[1] + b[3] - p[1] - p[3]) / 2)
+        if shift < still_fraction * max(b[3] - b[1], 1):
+            still.add(tid)
+    loose = count_stopped([d["bbox"] for d in first if d.get("id") is None],
+                          [d["bbox"] for d in second if d.get("id") is None], still_fraction)
+    return len(still) + loose, still
+
+
+class VehicleTracks:
+    """
+    Per-approach bookkeeping on tracked vehicles: how long each has been stopped, and how many left.
+
+    The edge samples each camera about once a second, so a fast vehicle can get a fresh ID on
+    the next sample.  Such fragments are not counted as departures: a track must have been
+    seen ``MIN_HITS`` times before it counts as a vehicle that passed.
+    """
+
+    FORGET_S = 5.0
+    MIN_HITS = 3
+
+    def __init__(self) -> None:
+        self.stopped_since: dict[int, float] = {}
+        self.last_seen: dict[int, float] = {}
+        self.hits: dict[int, int] = {}
+        self.passed = 0
+
+    def update(self, now: float, visible: set[int], stopped: set[int]) -> None:
+        for tid in visible:
+            self.last_seen[tid] = now
+            self.hits[tid] = self.hits.get(tid, 0) + 1
+        for tid in list(self.stopped_since):
+            if tid not in stopped:
+                del self.stopped_since[tid]          # moving again (or out of view)
+        for tid in stopped:
+            self.stopped_since.setdefault(tid, now)
+        for tid, seen in list(self.last_seen.items()):
+            if now - seen > self.FORGET_S:           # gone for good: it left the camera's view
+                del self.last_seen[tid]
+                self.stopped_since.pop(tid, None)
+                if self.hits.pop(tid, 0) >= self.MIN_HITS:
+                    self.passed += 1
+
+    def avg_wait(self, now: float) -> float:
+        waits = [now - t for t in self.stopped_since.values()]
+        return sum(waits) / len(waits) if waits else 0.0
+
+
 class VideoPerception(Perception):
     mode = "shadow"
     PAIR_GAP_S = 0.3
+    tracking = False                         # set per instance in __init__
+    _metrics: Optional[list[dict]] = None
 
-    def __init__(self, sources: list[str], model_path: str, send_frames: bool = True) -> None:
+    def __init__(self, sources: list[str], model_path: str, send_frames: bool = True, tracking: bool = True) -> None:
         from signal_iq.detection.detector import VehicleDetector
 
         if len(sources) != RL_NUM_LANES:
@@ -203,16 +269,45 @@ class VideoPerception(Perception):
         self.source = "camera" if any(s.isdigit() or "://" in s for s in sources) else "recorded video"
         self.feeds = [FrameSource(s) for s in sources]
         self.detector = VehicleDetector(model_path=model_path)
+        self.tracking = tracking
+        self._trackers: list = []
+        self._tracks = [VehicleTracks() for _ in sources]
+        if tracking:
+            from ultralytics import YOLO
+            # One model per camera: ByteTrack keeps its state inside the model.
+            self._trackers = [YOLO(model_path) for _ in sources]
+            self.source += " + ByteTrack"
         self.send_frames = send_frames
         self._frames: dict[str, str] = {}
         self._last = ([0.0] * RL_NUM_LANES, [0.0] * RL_NUM_LANES)
+        self._metrics: Optional[list[dict]] = None
 
-    def _detect(self, frame: Optional[np.ndarray]) -> list[dict]:
-        return [] if frame is None else self.detector.detect(frame)
+    def _detect(self, frame: Optional[np.ndarray], i: int = 0) -> list[dict]:
+        if frame is None:
+            return []
+        if not self.tracking:
+            return self.detector.detect(frame)
+        det = self.detector
+        model = self._trackers[i]
+        result = model.track(frame, persist=True, conf=det.confidence, iou=det.iou, device=det.device,
+                             tracker="bytetrack.yaml", verbose=False)[0]
+        out: list[dict] = []
+        if result.boxes is None:
+            return out
+        ids = result.boxes.id.tolist() if result.boxes.id is not None else [None] * len(result.boxes)
+        for box, tid in zip(result.boxes, ids):
+            name = model.names[int(box.cls[0].item())].lower()
+            if not det._is_vehicle(name):
+                continue
+            x1, y1, x2, y2 = box.xyxy[0].tolist()
+            out.append({"bbox": [int(x1), int(y1), int(x2), int(y2)], "confidence": round(float(box.conf[0].item()), 4),
+                        "class_name": name, "id": None if tid is None else int(tid)})
+        return out
 
     def observe(self) -> tuple[list[float], list[float]]:
-        first = [[d["bbox"] for d in self._detect(feed.read())] for feed in self.feeds]
+        first = [self._detect(feed.read(), i) for i, feed in enumerate(self.feeds)]
         counts, queues, emergency = [], [], [0.0] * RL_NUM_LANES
+        now = time.monotonic()
         for i, feed in enumerate(self.feeds):
             frame = feed.read_after(self.PAIR_GAP_S)
             if frame is None:
@@ -220,10 +315,13 @@ class VideoPerception(Perception):
                 counts.append(self._last[0][i])
                 queues.append(self._last[1][i])
                 continue
-            dets = self._detect(frame)
+            dets = self._detect(frame, i)
             boxes = [d["bbox"] for d in dets]
             counts.append(float(len(boxes)))
-            queues.append(float(count_stopped(first[i], boxes)))
+            stopped, still_ids = split_stopped(first[i], dets)
+            queues.append(float(stopped))
+            if self.tracking:
+                self._tracks[i].update(now, {d["id"] for d in dets if d.get("id") is not None}, still_ids)
             emergency[i] = max((d["confidence"] for d in dets
                                 if d.get("class_name", "").lower() in EMERGENCY_CLASSES
                                 and d["confidence"] >= EMERGENCY_CONFIDENCE_THRESHOLD), default=0.0)
@@ -231,7 +329,12 @@ class VideoPerception(Perception):
                 self._frames[f"lane_{i}"] = _annotate(frame, boxes, len(boxes), int(queues[-1]))
         self._last = (list(counts), list(queues))
         self._emergency = emergency
+        if self.tracking:
+            self._metrics = [{"avg_wait": t.avg_wait(now), "passed": t.passed} for t in self._tracks]
         return counts, queues
+
+    def lane_metrics(self) -> Optional[list[dict]]:
+        return self._metrics
 
     def frames(self) -> dict[str, str]:
         return self._frames
@@ -270,11 +373,11 @@ class SumoPerception(Perception):
     source = "SUMO"
 
     def __init__(self, profile_name: str, executor, gui: bool = False, seed: int = 0,
-                 emergency_every: int = 0) -> None:
+                 emergency_every: int = 0, profiles_path: Optional[str] = None) -> None:
         from signal_iq.rl.demand import load_profiles
         from signal_iq.sumo.sumo_sim import SumoSim
 
-        profiles = load_profiles()
+        profiles = load_profiles(profiles_path) if profiles_path else load_profiles()
         if profile_name not in profiles:
             raise ValueError(f"Unknown profile '{profile_name}'. Options: {', '.join(profiles)}")
         self.profile = profiles[profile_name]

@@ -66,6 +66,14 @@ class EmergencyRequest(BaseModel):
     duration: int = Field(default=30, ge=10, le=120, description="Maximum emergency green (seconds).")
 
 
+class UserRequest(BaseModel):
+    """Request body for ``POST /auth/users`` (admin)."""
+
+    username: str = Field(..., min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$")
+    password: str = Field(..., min_length=6, max_length=256)
+    role: str = Field(..., pattern="^(viewer|operator|admin)$")
+
+
 class LoginRequest(BaseModel):
     """Request body for ``POST /auth/login``."""
 
@@ -102,6 +110,8 @@ class LaneMetricsInfo(BaseModel):
     queue_length: float = Field(..., description="Current queue length.")
     count: float = Field(default=0, description="Vehicles currently in the detection zone.")
     density_level: str = Field(default="Low", description="Low, Medium or High (from the zone count).")
+    trend: Optional[str] = Field(default=None, description="'up', 'down' or 'steady': last 30 s vs the 90 s before.")
+    count_change: Optional[float] = Field(default=None, description="Change in mean vehicles behind the trend.")
 
 
 # ---------------------------------------------------------------------------
