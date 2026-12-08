@@ -42,3 +42,4 @@ signal_iq/models/checkpoints/
 signal_iq/data/bmd45_train/
 signal_iq/data/bmd45_yolo/
 signal_iq/runs/
+yolo26n.pt

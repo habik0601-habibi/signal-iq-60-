@@ -160,12 +160,12 @@ def main() -> None:
     h, w = imgs[0].shape[:2]
     res["frame_size"] = f"{w}x{h}"
     res["yolo"] = {}
-    for weights in ("yolov8n.pt", "yolov8m.pt"):
+    for weights in ("yolov8n.pt", "models/yolov8n_bmd45.pt", "yolov8m.pt"):
         path = str(PKG / weights)
         res["yolo"][f"{weights} detect"] = bench_yolo(path, imgs, track=False)
         res["yolo"][f"{weights} track"] = bench_yolo(path, imgs, track=True)
         print(weights, res["yolo"][f"{weights} detect"], res["yolo"][f"{weights} track"], flush=True)
-    res["edge_cycle_yolov8n"] = bench_edge_cycle(str(PKG / "yolov8n.pt"), args.cycles)
+    res["edge_cycle_yolov8n"] = bench_edge_cycle(str(PKG / "models" / "yolov8n_bmd45.pt"), args.cycles)
     print("edge", res["edge_cycle_yolov8n"], flush=True)
     res["api"] = bench_api(args.calls)
     print("api", res["api"], flush=True)
@@ -181,11 +181,11 @@ def main() -> None:
         "",
         "| Model | Mode | Mean ms | p95 ms | FPS |",
         "|---|---|---|---|---|",
-        *[f"| {k.split()[0]} | {k.split()[1]} | {v['mean_ms']} | {v['p95_ms']} | {v['fps']} |" for k, v in y.items()],
+        *[f"| {k.split()[0].replace('models/', '').replace('.pt', '')} | {k.split()[1]} | {v['mean_ms']} | {v['p95_ms']} | {v['fps']} |" for k, v in y.items()],
         "",
         "SRS PER-01 asks for 10 FPS on an RTX 3060 GPU.",
         "",
-        "## Edge perception cycle (four feeds, two frames each, ByteTrack, yolov8n)",
+        "## Edge perception cycle (four feeds, two frames each, ByteTrack, yolov8n fine-tuned on BMD-45)",
         "",
         f"Mean {res['edge_cycle_yolov8n']['mean_ms']} ms, p95 {res['edge_cycle_yolov8n']['p95_ms']} ms "
         "per cycle. The edge runs one cycle per second, so this is the share of each second spent on vision.",

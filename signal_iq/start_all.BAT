@@ -23,7 +23,7 @@ timeout /t 6 /nobreak >nul
 
 echo Starting edge controller (%MODE%) ...
 if /i "%MODE%"=="video" (
-  start "Signal-IQ Edge" cmd /k "cd /d "%ROOT%" && "%PY%" -m signal_iq.edge.edge_runner --video signal_iq\videos\road_north.mp4 signal_iq\videos\road_east.mp4 signal_iq\videos\road_south.mp4 signal_iq\videos\road_west.mp4 --yolo signal_iq\yolov8n.pt"
+  start "Signal-IQ Edge" cmd /k "cd /d "%ROOT%" && "%PY%" -m signal_iq.edge.edge_runner --video signal_iq\videos\road_north.mp4 signal_iq\videos\road_east.mp4 signal_iq\videos\road_south.mp4 signal_iq\videos\road_west.mp4 --yolo signal_iq\models\yolov8n_bmd45.pt"
 ) else (
   start "Signal-IQ Edge" cmd /k "cd /d "%ROOT%" && "%PY%" -m signal_iq.edge.edge_runner --sumo %PROFILE% --gui --emergency-every 150"
   start "Signal-IQ Edge 2" cmd /k "cd /d "%ROOT%" && "%PY%" -m signal_iq.edge.edge_runner --id int-002 --sumo isb_daytime --profiles signal_iq\data\islamabad_profiles.json"
