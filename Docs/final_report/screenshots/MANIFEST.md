@@ -1,6 +1,21 @@
-# Screenshot manifest (captured 2026-10-18)
+# Screenshot manifest
 
 All images are real captures of the running system; nothing is mocked or edited. Every image was opened and checked after capture.
+
+## Final report set (captured 2026-12-08, used in Chapter 4 and Appendix A)
+
+Running system: central server, edge `int-001` (SUMO, PPO), edge `int-002` (SUMO, estimated Islamabad daytime profile), edge `cam-001` (four recorded Safe City clips, fine-tuned YOLOv8n on the GPU), dashboard on port 3000 (as started by `start_all.BAT`). Signed in as the demo operator. Captured with headless Microsoft Edge over the DevTools protocol at device scale 1.5.
+
+| File | What it shows | Used as |
+|---|---|---|
+| `final_home.png` | Home page after sign-in: summary cards and one card per junction (three live, the rest static demo entries) | Figure ui_home (Ch 4.5.1); Appendix A M1 |
+| `final_detail.png` | Intersection detail page of a simulated junction: approach tiles, decision panel, signal phases, controls | Figure m2 (Appendix A, M2) |
+| `final_live_sim.png` | Live junction page, simulated tab, captured during priority green for an ambulance sent from the dashboard (`/simulation/emergency`) | Figure ui_live_sim (Ch 4.5.2) |
+| `final_live_footage.png` | Live junction page, footage tab: four camera views with detections, per-lane counts, shadow-mode banner | Figure ui_live_footage (Ch 4.5.3) |
+| `final_lane_editor.png` | Lane-region editor open on a still camera frame (crop of the editor) | Figure ui_lanes (Ch 4.5.3) |
+| `final_analytics.png` | Analytics page: summary counts, charts, congestion heatmap, export buttons (full page) | Figure ui_analytics (Ch 4.5.4) |
+
+## 60 % report set (captured 2026-10-18, no longer used in the final report)
 
 ## How they were taken
 

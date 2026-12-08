@@ -3,62 +3,59 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from dg import Canvas, PAL
 
-c = Canvas(10, 13.2)
-EXT = "\u00abextend\u00bb"
+# Final-phase use case diagram: three dashboard roles (generalisation viewer <- operator <- administrator),
+# the developer, the camera source and the RL agent.  UC numbers follow Table uc_summary in Chapter 2.
+c = Canvas(10, 12.2)
 
-# system boundary
-c.region(1.5, 0.4, 6.95, 12.4, "Signal-IQ", kind="ext", alpha=0.0, lw=2.0, title_pos="tl")
+c.region(1.55, 0.35, 6.85, 11.5, "Signal-IQ", kind="ext", alpha=0.0, lw=2.0, title_pos="tl")
 
-LX = 3.1
-H = 0.9
-# ---- operator group
-force = c.ellipse(LX, 2.0, 2.7, H, "Force green on\nan approach", kind="ui")
-hold = c.ellipse(LX, 3.1, 2.7, H, "Hold all-red", kind="ui")
-resume = c.ellipse(LX, 4.2, 2.7, H, "Resume AI control", kind="ui")
-monitor = c.ellipse(7.0, 3.1, 2.5, 1.1, "Monitor\nintersection", kind="ui")
+LX, RX, W, H = 3.25, 6.75, 2.75, 0.82
 
-# ---- developer group (order chosen so that association lines do not cross ellipses)
-evalu = c.ellipse(LX, 5.9, 3.0, H, "Evaluate controllers", kind="train")
-train = c.ellipse(LX, 7.0, 3.0, H, "Train RL agent", kind="train")
-build = c.ellipse(LX, 8.25, 3.0, H, "Build demand profile\nfrom footage", kind="train")
-shadow = c.ellipse(LX, 9.45, 3.0, H, "Run shadow-mode\non footage", kind="percep")
-drive = c.ellipse(LX, 10.7, 3.0, H, "Drive LED signal\nvia Arduino (planned)", kind="hw", dashed=True)
-sumo = c.ellipse(LX, 11.95, 3.0, H, "Run closed-loop\nSUMO demo", kind="percep")
+# ---- dashboard use cases (left column)
+signin = c.ellipse(LX, 1.35, W, H, "Sign in (UC-09)", kind="ui")
+monitor = c.ellipse(LX, 2.35, W, H, "Monitor junction\n(UC-01)", kind="ui")
+analytics = c.ellipse(LX, 3.35, W, H, "View analytics,\nexport (UC-10)", kind="ui")
+force = c.ellipse(LX, 4.75, W, H, "Force green\n(UC-02)", kind="ui")
+hold = c.ellipse(LX, 5.75, W, H, "Hold all-red\n(UC-03)", kind="ui")
+resume = c.ellipse(LX, 6.75, W, H, "Resume AI control\n(UC-04)", kind="ui")
+amb = c.ellipse(LX, 7.75, W, H, "Send simulated\nambulance (UC-08)", kind="ui")
+lanes = c.ellipse(LX, 8.75, W, H, "Draw lane regions\n(UC-11)", kind="ui")
+admin_uc = c.ellipse(LX, 10.35, W, H, "Manage accounts,\nthresholds (UC-09)", kind="ui")
+
+# ---- developer and automated use cases (right column)
+train = c.ellipse(RX, 2.6, W, H, "Train RL agent\n(UC-06)", kind="train")
+evalu = c.ellipse(RX, 3.6, W, H, "Evaluate controllers\n(UC-05)", kind="train")
+tune = c.ellipse(RX, 4.6, W, H, "Fine-tune, measure\ndetector (UC-12)", kind="train")
+shadow = c.ellipse(RX, 7.2, W, H, "Run shadow mode\n(UC-07)", kind="percep")
+sumo = c.ellipse(RX, 8.6, W, H, "Run closed-loop\nSUMO demo (UC-08)", kind="percep")
 
 # ---- actors
-c.actor(0.75, 3.0, "Traffic\nOperator", kind="ui")
-c.actor(0.75, 8.1, "Developer /\nTrainer", kind="train")
-c.actor(9.2, 8.0, "Camera /\nvideo source", kind="percep")
-c.actor(9.2, 9.75, "Arduino\ncontroller", kind="hw")
-c.actor(9.2, 11.55, "RL agent", kind="edge")
+c.actor(0.75, 1.7, "Viewer", kind="ui")
+c.actor(0.75, 5.9, "Operator", kind="ui")
+c.actor(0.75, 9.9, "Admin-\nistrator", kind="ui")
+c.actor(9.2, 3.0, "Developer /\ntrainer", kind="train")
+c.actor(9.2, 6.6, "Camera /\nvideo", kind="percep")
+c.actor(9.2, 9.4, "RL agent", kind="edge")
+
+# generalisation: operator is a viewer, administrator is an operator
+c.arrow([(0.75, 5.72), (0.75, 3.15)], head="tri", color=PAL["ui"][1], lw=1.6)
+c.arrow([(0.75, 9.72), (0.75, 7.25)], head="tri", color=PAL["ui"][1], lw=1.6)
+
 
 def assoc(a_pt, shape_pt, color):
-    c.arrow([a_pt, shape_pt], head="none", color=color, lw=1.6)
+    c.arrow([a_pt, shape_pt], head="none", color=color, lw=1.5)
 
-ob = (1.15, 3.45)
-for s in (force, hold, resume):
-    assoc(ob, s.at("l"), PAL["ui"][1])
-c.arrow([(0.75, 2.75), (0.75, 1.15), (7.0, 1.15), (7.0, monitor.y)], head="none", color=PAL["ui"][1], lw=1.6)
 
-db = (1.15, 8.55)
-for s in (evalu, train, build, shadow, sumo):
-    assoc(db, s.at("l"), PAL["train"][1])
+for s in (signin, monitor, analytics):
+    assoc((1.12, 2.1), s.at("l"), PAL["ui"][1])
+for s in (force, hold, resume, amb, lanes):
+    assoc((1.12, 6.3), s.at("l"), PAL["ui"][1])
+assoc((1.12, 10.3), admin_uc.at("l"), PAL["ui"][1])
 
-camb = (8.85, 8.75)
-assoc(camb, build.at("r"), PAL["percep"][1])
-assoc(camb, shadow.at("r"), PAL["percep"][1])
-assoc((8.85, 10.3), drive.at("r"), PAL["hw"][1])
-rlb = (8.85, 12.0)
-assoc(rlb, shadow.at("r"), PAL["edge"][1])
-assoc(rlb, sumo.at("r"), PAL["edge"][1])
-
-# ---- extend relations (dashed, open arrow, from extending to base)
-for s, lp, lo in ((force, 0.35, (0, 0)), (hold, 0.5, (0, -0.27)), (resume, 0.35, (0, 0))):
-    p0 = s.toward(monitor.c)
-    p1 = monitor.toward(s.c)
-    c.arrow([p0, p1], head="open", dashed=True, label=EXT, lpos=lp, loff=lo)
-c.arrow([drive.at("t"), shadow.at("b")], head="open", dashed=True, label=EXT, lpos=0.5, loff=(0.7, 0))
-c.arrow([drive.at("b"), sumo.at("t")], head="open", dashed=True, label=EXT, lpos=0.5, loff=(0.7, 0))
-c.arrow([build.at("t"), train.at("b")], head="open", dashed=True, label=EXT, lpos=0.5, loff=(0.7, 0))
+for s in (train, evalu, tune, shadow, sumo):
+    assoc((8.85, 3.4), s.at("r"), PAL["train"][1])
+assoc((8.85, 7.0), shadow.at("r"), PAL["percep"][1])
+for s in (shadow, sumo):
+    assoc((8.85, 9.8), s.at("r"), PAL["edge"][1])
 
 c.save(os.path.join(HERE, "..", "fig_use_case.png"))

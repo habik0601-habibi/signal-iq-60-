@@ -16,21 +16,20 @@ def row(y, kind, items, title, x0=0.2, w=9.6, bw=2.8, gap=0.2):
     return out
 
 # 1 presentation
-p = row(0.3, "ui", ["Dashboard page", "IntersectionDetail\n+ AerialView", "api/client.ts\nAxios + WebSocket"],
+p = row(0.3, "ui", ["Pages: dashboard,\nlive junction, analytics", "IntersectionDetail\n+ AerialView", "api/client.ts\nAxios + WebSocket"],
         "Presentation layer (React)")
 # 2 API
-a = row(2.95, "server", ["REST endpoints", "WebSocket\n/ws/live", "AppState\n(in-memory)"],
+a = row(2.95, "server", ["REST endpoints", "WebSocket\n/ws/live", "AppState, auth,\nSQLite traffic log"],
         "API layer (FastAPI central server)")
 # 3 decision
-d = row(5.65, "edge", ["EdgeController", "Policies\nRL | rule | fixed", "PhaseExecutor\n(safety layer)"],
+d = row(5.65, "edge", ["EdgeController", "Policies\nPPO | DQN | rule | fixed", "PhaseExecutor\n(safety layer)"],
         "Decision layer (edge node)")
 # 4 perception | actuation
 c.region(0.2, 8.05, 4.7, 1.85, "Perception layer", kind="percep", alpha=0.35)
-pv = c.box(0.35, 8.67, 2.15, 1.05, "VideoPerception\n(YOLO)", kind="percep")
+pv = c.box(0.35, 8.67, 2.15, 1.05, "VideoPerception\n(YOLO + ByteTrack)", kind="percep")
 ps = c.box(2.6, 8.67, 2.15, 1.05, "SumoPerception\n(SUMO)", kind="percep")
 c.region(5.1, 8.05, 4.7, 1.85, "Actuation layer", kind="hw", alpha=0.35)
-ao = c.box(5.25, 8.67, 2.15, 1.05, "SignalOutput\nSim | Arduino", kind="hw")
-af = c.box(7.5, 8.67, 2.15, 1.05, "Arduino + LEDs\n(planned)", kind="hw", dashed=True)
+ao = c.box(5.95, 8.67, 3.0, 1.05, "SignalOutput\n(simulated lights)", kind="hw")
 
 # arrows: uses / depends on
 c.arrow([(5.0, 2.15), (5.0, 2.95)], label="HTTP + WebSocket", lpos=0.5, loff=(0.12, 0), lha="left", lbg=None)

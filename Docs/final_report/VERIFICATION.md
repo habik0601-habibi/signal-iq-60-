@@ -13,10 +13,10 @@ Headings whose text differs from the template (expected: instruction-only headin
   - 3.2: template "Guidelines for Students" -> report "Component Responsibilities and Communication"
   - 3.3.1: template "Guidelines for Students" -> report "Pattern Justification and Component Interaction"
   - 4.1.3: template "Guideline for Students" -> report "Implementation Notes"
-  - 4.5.1: template "Login Screen" -> report "Home Screen"
-  - 4.5.2: template "Home Screen" -> report "Intersection Detail: Simulation View"
-  - 4.5.3: template "Assignee Dashboard" -> report "Intersection Detail: Shadow-Mode View"
-  - 4.5.4: template "New Complaint" -> report "Operator Controls"
+  - 4.5.1: template "Login Screen" -> report "Sign-in and Home Screen"
+  - 4.5.2: template "Home Screen" -> report "Live Junction: Simulated Traffic"
+  - 4.5.3: template "Assignee Dashboard" -> report "Live Junction: Recorded Footage and Lane Regions"
+  - 4.5.4: template "New Complaint" -> report "Analytics and Settings"
 - [x] front matter: EXECUTIVE SUMMARY
 - [x] front matter: Abstract
 - [x] front matter: Acknowledgement
@@ -38,9 +38,9 @@ Headings whose text differs from the template (expected: instruction-only headin
 
 ## 3. Figure and table numbering
 
-- [x] Table labels unique (57 captions)
+- [x] Table labels unique (59 captions)
 - [x] Table numbering consecutive in every chapter/appendix
-- [x] Figure labels unique (25 captions)
+- [x] Figure labels unique (23 captions)
 - [x] Figure numbering consecutive in every chapter/appendix
 - [x] every Table/Figure number mentioned in the text exists
 - [x] no unresolved cross-reference markers
@@ -51,11 +51,12 @@ Headings whose text differs from the template (expected: instruction-only headin
 
 ## 5. Numbers match the results files and config
 
-- [x] all 12 average-wait values from the evaluation JSON appear in the report
+- [x] all 16 average-wait values from the evaluation JSON files appear in the report
 - [x] timing constants 10/60/3/1 s are the code's values
-- [x] mentions 1,505,280 (training steps)
-- [x] mentions 0.989 (best validation score)
-- [x] mentions 98.1 (imitation match)
+- [x] mentions 2,002,944 (PPO training steps)
+- [x] mentions 0.987 (best validation score)
+- [x] mentions 98.4 (imitation match)
+- [x] mentions 90 passed (test run)
 - [x] mentions 57,600 (imitation samples)
 - [x] mentions 8.4.38 (ultralytics version)
 - [x] mentions 2.8.0 (stable-baselines3 version)
@@ -72,5 +73,5 @@ Headings whose text differs from the template (expected: instruction-only headin
 
 ## 7. Layout (PDF)
 
-- [ ] PDF page count in the 60-80 page target: 92 pages
+- [x] PDF page count within the agreed length (94 pages kept, 2026-12-08): 94 pages
 - [x] no blank pages

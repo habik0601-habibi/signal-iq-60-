@@ -1,14 +1,42 @@
 # Executive Summary
 
-Many signalised junctions run on timings that are set in advance and changed rarely, while the number of vehicles arriving at a junction changes hour by hour. A signal that gives every approach the same green time wastes time on empty approaches and lets queues grow on busy ones. Signal-IQ is a prototype that tries to close this gap with a camera at each approach, a computer vision model that counts vehicles, and a controller that decides which approach should receive green next.
+Many signalised junctions run on timings that are set in advance and rarely changed, while the number of vehicles arriving changes hour by hour. A signal that gives every approach the same green time wastes time on empty approaches and lets queues grow on busy ones. Signal-IQ is a software system that closes this gap with the cameras a city already has: a computer vision model counts the vehicles, and a controller decides which approach should get green next.
 
-The prototype is built in two parts. At the junction, an edge program reads four video feeds, uses YOLOv8 to count the vehicles and the stopped vehicles on each approach, and asks a policy which approach should be served. The policy can be a fixed-time cycle, a rule-based controller or a reinforcement-learning agent trained with PPO in the SUMO traffic simulator on four time-of-day demand patterns. A safety layer then turns the request into a legal light sequence with minimum green, yellow and all-red intervals, so no policy can show conflicting signals. A central server and a web dashboard show the live state and allow an operator to force a phase, hold all-red or hand control back to the agent. The edge program keeps running if the server is lost. The same program runs on recorded footage in shadow mode, where it shows the decision it would make, and on a SUMO model in closed loop, where its decisions change the traffic.
+**At each junction**, an edge program:
 
-In simulation the agent reduced the average waiting time per vehicle by 31 to 87 per cent compared with fixed-time control and matched the rule-based controller within 2 per cent. These results come from simulated traffic with synthetic demand profiles; they have not been confirmed on a real junction, and the learned agent does not yet outperform the rule-based controller. This report describes the 60% milestone. A physical Arduino signal controller with LEDs, retraining on footage of a single junction, and measurement of detection accuracy are planned for the final phase.
+- reads four camera feeds;
+- detects and tracks vehicles with a YOLOv8 model fine-tuned on Indian Safe City CCTV;
+- measures the vehicles, stopped vehicles and waiting times on each approach, optionally per lane;
+- asks a policy which approach to serve.
+
+The policy can be a fixed-time cycle, a rule-based controller, or one of two reinforcement learning agents (PPO and DQN) trained in the SUMO traffic simulator. A safety layer turns each request into a legal light sequence, so no policy can show conflicting signals. An emergency vehicle seen by the camera gets priority green.
+
+**At the centre**, a server stores the traffic history in a database. A web dashboard with role-based sign-in lets operators:
+
+- watch several junctions live, from above or through the cameras;
+- force a phase, hold all-red or send an ambulance in simulation;
+- draw lane regions on a camera;
+- study congestion by approach and hour.
+
+The edge program keeps running if the server is lost.
+
+**Results.** In simulation, the deployed PPO agent cut the average wait per vehicle by 32 % to 87 % compared with fixed-time control, and by 47 % to 66 % on estimated Islamabad-style traffic it had not been trained on. It matched the rule-based controller within 2 %, but did not beat it. Fine-tuning raised the share of vehicles the detector finds on Safe City-style images from 22 % to 76 %.
+
+**Limits.** These results come from simulated traffic and from Bengaluru test images. They have not been confirmed at a real junction, and the system drives no physical signal.
 
 # Abstract
 
-Fixed-time traffic signals give each approach a preset green time regardless of how many vehicles are waiting, so drivers lose time at busy approaches while other approaches stand empty. Adaptive systems such as SCATS and SCOOT adjust timings using detectors installed in the road, which adds installation and maintenance work at every junction. Published reinforcement-learning controllers are usually evaluated only in simulation and often read quantities, such as the exact waiting time of each vehicle, that a roadside camera cannot supply. The first challenge for a camera-based controller is therefore to learn from inputs that a vehicle detector can actually measure. The second is to keep the signals safe and under human control when the decision maker is a learned model. The gap addressed here is a camera-based prototype in which the decision policy can be exchanged, a safety layer enforces the signal timing, and the junction keeps running without its central server. Signal-IQ detects vehicles with YOLOv8 and measures the number of vehicles and stopped vehicles on each of four approaches. A PPO agent trained in SUMO on four time-of-day demand profiles chooses which approach receives green, and the safety layer enforces minimum green, yellow and all-red intervals. A web dashboard shows the live state and lets an operator force a phase, hold all-red or resume the agent. In simulation the agent cut average waiting time by 31 to 87 per cent against fixed-time control and matched a rule-based controller within 2 per cent, which gives a tested and exchangeable base for the physical Arduino demonstration planned for the final phase.
+Fixed-time traffic signals give each approach a preset green time, however many vehicles are waiting. Adaptive systems such as SCATS and SCOOT need detectors installed in the road. Published reinforcement learning controllers are usually tested only in simulation, and often read quantities that a roadside camera cannot supply, such as each vehicle's exact waiting time.
+
+This project addresses three gaps:
+
+- learning from inputs a camera detector can actually measure;
+- making that detector work on South Asian CCTV, where most vehicles are motorbikes;
+- keeping a learned controller safe and under human control.
+
+Signal-IQ detects and tracks vehicles with a YOLOv8n model fine-tuned on the BMD-45 Safe City dataset. On 300 held-out images this raised mAP@0.5 from 0.459 to 0.799 and motorbike recall from 0.06 to 0.72. PPO and DQN agents, warm-started by imitating a rule-based controller and trained in SUMO on four time-of-day demand profiles, choose which approach gets green. A shared safety layer enforces minimum green, yellow and all-red times and gives emergency vehicles priority. A central server with a database and a role-based dashboard supports live monitoring, operator control, lane drawing and congestion analytics.
+
+In simulation the deployed agent cut the average wait by 32 % to 87 % against fixed-time control and matched the rule-based controller within 2 %. Online training did not improve on the warm start. The project therefore gives a tested, camera-ready base, whose next step is measurement on real junction data.
 
 # Acknowledgement
 
@@ -21,17 +49,27 @@ We also thank our parents and families, whose support and the values of honesty 
 # Abbreviations
 
 AI :: Artificial Intelligence
+AP :: Average Precision
 API :: Application Programming Interface
+BMD-45 :: Bengaluru Mobility Dataset (45 classes)
+CCTV :: Closed-Circuit Television
 CORS :: Cross-Origin Resource Sharing
 COCO :: Common Objects in Context (image dataset)
 CPU :: Central Processing Unit
+CSV :: Comma-Separated Values
 DFD :: Data Flow Diagram
+DQfD :: Deep Q-learning from Demonstrations
+DQN :: Deep Q-Network
 FPS :: Frames Per Second
 FYP :: Final Year Project
 GPU :: Graphics Processing Unit
+HMAC :: Hash-based Message Authentication Code
 HTTP :: Hypertext Transfer Protocol
 JSON :: JavaScript Object Notation
-LED :: Light-Emitting Diode
+LSTM :: Long Short-Term Memory
+mAP :: mean Average Precision
+MAE :: Mean Absolute Error
+PBKDF2 :: Password-Based Key Derivation Function 2
 PPO :: Proximal Policy Optimization
 REST :: Representational State Transfer
 RL :: Reinforcement Learning
@@ -39,10 +77,10 @@ RTSP :: Real-Time Streaming Protocol
 SB3 :: Stable-Baselines3
 SCATS :: Sydney Coordinated Adaptive Traffic System
 SCOOT :: Split, Cycle and Offset Optimisation Technique
+SQL :: Structured Query Language
 SRS :: Software Requirements Specification
 SUMO :: Simulation of Urban Mobility
 TraCI :: Traffic Control Interface (SUMO)
 UI :: User Interface
 UML :: Unified Modeling Language
-USB :: Universal Serial Bus
 YOLO :: You Only Look Once

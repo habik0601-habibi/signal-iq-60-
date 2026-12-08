@@ -69,3 +69,11 @@
 [30] TRL Software, "SCOOT version history." [Online]. Available: https://trlsoftware.com/software/intelligent-signal-control/scoot/scoot-version-history/. Accessed: Oct. 19, 2026.
 
 [31] M. D. Fontaine, J. Ma, and J. Hu, "Evaluation of the Virginia Department of Transportation adaptive signal control technology pilot project," Virginia Center for Transportation Innovation and Research, Charlottesville, VA, USA, Rep. VCTIR 15-R24, Jun. 2015. [Online]. Available: https://rosap.ntl.bts.gov/view/dot/29013. Accessed: Oct. 19, 2026.
+
+[32] Y. Zhang, P. Sun, Y. Jiang, D. Yu, F. Weng, Z. Yuan, P. Luo, W. Liu, and X. Wang, "ByteTrack: Multi-object tracking by associating every detection box," in Proc. European Conf. Computer Vision (ECCV), 2022, pp. 1-21, doi: 10.1007/978-3-031-20047-2_1.
+
+[33] Sharma et al., "BMD-45: Bengaluru Mobility Dataset for large-scale vehicle detection from urban CCTV," in Findings of the IEEE/CVF Conf. Computer Vision and Pattern Recognition (CVPR Findings), 2026. Dataset (CC BY 4.0): https://huggingface.co/datasets/iisc-aim/BMD-45. Accessed: Dec. 7, 2026.
+
+[34] V. Mnih, K. Kavukcuoglu, D. Silver, A. A. Rusu, J. Veness, M. G. Bellemare, A. Graves, M. Riedmiller, A. K. Fidjeland, G. Ostrovski, S. Petersen, C. Beattie, A. Sadik, I. Antonoglou, H. King, D. Kumaran, D. Wierstra, S. Legg, and D. Hassabis, "Human-level control through deep reinforcement learning," Nature, vol. 518, no. 7540, pp. 529-533, 2015, doi: 10.1038/nature14236.
+
+[35] T. Hester, M. Vecerik, O. Pietquin, M. Lanctot, T. Schaul, B. Piot, D. Horgan, J. Quan, A. Sendonaris, I. Osband, G. Dulac-Arnold, J. Agapiou, J. Z. Leibo, and A. Gruslys, "Deep Q-learning from demonstrations," in Proc. AAAI Conf. Artificial Intelligence, vol. 32, no. 1, 2018.

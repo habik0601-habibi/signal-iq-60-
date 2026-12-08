@@ -40,7 +40,7 @@ so = c.classbox(CX, 4.0, CW, "SignalOutput", stereo="abstract", kind="hw", attrs
                 methods=["apply(lights)", "read_back() -> dict", "close()"])
 sim = c.classbox(CX, 6.75, CW, "SimulatedOutput", kind="hw", attrs=["lights: tuple"],
                  methods=["apply(lights)", "read_back()"])
-ard = c.classbox(CX, 8.9, CW, "ArduinoOutput", kind="hw", attrs=["port: str", "baud = 115200"],
+ard = c.classbox(CX, 8.9, CW, "ArduinoOutput", stereo="kept, not used", kind="hw", dashed=True, attrs=["port: str", "baud = 115200"],
                  methods=["apply(lights)", "read_back()", "close()", "-_connect()"])
 
 # ---------------- relationships
