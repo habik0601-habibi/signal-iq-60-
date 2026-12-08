@@ -95,7 +95,8 @@ RL_NUM_LANES: int = 4                 # One signal phase per approach (N, E, S, 
 RL_DECISION_INTERVAL: int = 5         # Seconds between agent decisions
 RL_EPISODE_SECONDS: int = 1200        # Simulated seconds per training episode
 RL_OBS_NOISE: float = 0.10            # Detection noise injected during training
-RL_MODEL_PATH: str = str(_PKG_ROOT / "models" / "rl_model.zip")
+RL_MODEL_PATH: str = str(_PKG_ROOT / "models" / "rl_model.zip")      # PPO agent (deployed by default)
+RL_DQN_PATH: str = str(_PKG_ROOT / "models" / "rl_dqn.zip")          # DQN agent (SRS M-12 asks for both)
 RESULTS_DIR: str = str(_PKG_ROOT / "results")
 DEMAND_PROFILES_PATH: str = str(_PKG_ROOT / "data" / "demand_profiles.json")
 
@@ -128,6 +129,7 @@ AUTH_ENABLED: bool = True
 USERS_PATH: str = str(_PKG_ROOT / "data" / "users.json")
 SECRET_PATH: str = str(_PKG_ROOT / "data" / "secret.key")
 SETTINGS_PATH: str = str(_PKG_ROOT / "data" / "settings.json")   # admin-editable alert thresholds
+LANE_REGIONS_PATH: str = str(_PKG_ROOT / "data" / "lane_regions.json")   # lane polygons per camera (M-03)
 TOKEN_HOURS: float = 12.0
 ROLES: list[str] = ["viewer", "operator", "admin"]   # each role can do everything the previous one can
 # Demo accounts created on first start when data/users.json does not exist.

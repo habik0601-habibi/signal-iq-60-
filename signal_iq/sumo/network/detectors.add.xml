@@ -1,10 +1,10 @@
 <additional>
-  <laneAreaDetector id="det_n_in_0" lane="n_in_0" pos="209.60" endPos="289.60" period="3600" file="NUL"/>
-  <laneAreaDetector id="det_n_in_1" lane="n_in_1" pos="209.60" endPos="289.60" period="3600" file="NUL"/>
-  <laneAreaDetector id="det_e_in_0" lane="e_in_0" pos="209.60" endPos="289.60" period="3600" file="NUL"/>
-  <laneAreaDetector id="det_e_in_1" lane="e_in_1" pos="209.60" endPos="289.60" period="3600" file="NUL"/>
-  <laneAreaDetector id="det_s_in_0" lane="s_in_0" pos="209.60" endPos="289.60" period="3600" file="NUL"/>
-  <laneAreaDetector id="det_s_in_1" lane="s_in_1" pos="209.60" endPos="289.60" period="3600" file="NUL"/>
-  <laneAreaDetector id="det_w_in_0" lane="w_in_0" pos="209.60" endPos="289.60" period="3600" file="NUL"/>
-  <laneAreaDetector id="det_w_in_1" lane="w_in_1" pos="209.60" endPos="289.60" period="3600" file="NUL"/>
+  <laneAreaDetector id="det_n_in_0" lane="n_in_0" pos="209.60" endPos="289.60" period="3600" file="nul"/>
+  <laneAreaDetector id="det_n_in_1" lane="n_in_1" pos="209.60" endPos="289.60" period="3600" file="nul"/>
+  <laneAreaDetector id="det_e_in_0" lane="e_in_0" pos="209.60" endPos="289.60" period="3600" file="nul"/>
+  <laneAreaDetector id="det_e_in_1" lane="e_in_1" pos="209.60" endPos="289.60" period="3600" file="nul"/>
+  <laneAreaDetector id="det_s_in_0" lane="s_in_0" pos="209.60" endPos="289.60" period="3600" file="nul"/>
+  <laneAreaDetector id="det_s_in_1" lane="s_in_1" pos="209.60" endPos="289.60" period="3600" file="nul"/>
+  <laneAreaDetector id="det_w_in_0" lane="w_in_0" pos="209.60" endPos="289.60" period="3600" file="nul"/>
+  <laneAreaDetector id="det_w_in_1" lane="w_in_1" pos="209.60" endPos="289.60" period="3600" file="nul"/>
 </additional>

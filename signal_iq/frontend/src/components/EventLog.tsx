@@ -10,6 +10,9 @@ export const EVENT_TEXT: Record<string, string> = {
   emergency_start: 'Emergency priority on',
   emergency_end: 'Emergency priority off',
   emergency_waiting: 'Emergency vehicle during all-red',
+  simulated_ambulance_request: 'Ambulance sent (simulation)',
+  emergency_vehicle_sent: 'Ambulance entering',
+  lane_regions_saved: 'Lane regions saved',
   congestion: 'Congestion',
   congestion_cleared: 'Congestion cleared',
   edge_online: 'Edge online',
@@ -36,9 +39,31 @@ const laneName = (lane?: string | null) => {
 export const fmtTime = (ts: number) =>
   new Date(ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
-export default function EventLog({ events, showDate = false }: { events: any[]; showDate?: boolean }) {
+export default function EventLog({ events, showDate = false, compact = false }: {
+  events: any[]; showDate?: boolean; compact?: boolean;
+}) {
   if (!events.length) {
     return <p style={{ color: 'var(--text-secondary)', fontSize: 14 }}>No events yet.</p>;
+  }
+  if (compact) {
+    // Narrow side panels: time, then the event with its approach, detail and author underneath.
+    return (
+      <ul className="event-list">
+        {events.map((e) => (
+          <li key={e.id}>
+            <span className="monospace event-time">{fmtTime(e.ts)}</span>
+            <div>
+              <span className={`kind-tag ${kindClass(e.kind)}`}>{EVENT_TEXT[e.kind] || e.kind}</span>
+              {(e.lane || e.detail || e.user) && (
+                <p className="event-detail">
+                  {[e.lane ? laneName(e.lane) : '', e.detail, e.user ? `by ${e.user}` : ''].filter(Boolean).join(', ')}
+                </p>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    );
   }
   return (
     <table className="event-table">

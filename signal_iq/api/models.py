@@ -66,6 +66,13 @@ class EmergencyRequest(BaseModel):
     duration: int = Field(default=30, ge=10, le=120, description="Maximum emergency green (seconds).")
 
 
+class LaneRegionsRequest(BaseModel):
+    """Request body for ``PUT /lanes``: lane polygons per approach, points normalised to 0-1."""
+
+    regions: dict[str, list[list[list[float]]]] = Field(
+        default_factory=dict, description='{"lane_0": [[[x, y], ...], ...], ...}; an empty dict clears all lanes.')
+
+
 class UserRequest(BaseModel):
     """Request body for ``POST /auth/users`` (admin)."""
 
@@ -112,6 +119,8 @@ class LaneMetricsInfo(BaseModel):
     density_level: str = Field(default="Low", description="Low, Medium or High (from the zone count).")
     trend: Optional[str] = Field(default=None, description="'up', 'down' or 'steady': last 30 s vs the 90 s before.")
     count_change: Optional[float] = Field(default=None, description="Change in mean vehicles behind the trend.")
+    lanes: Optional[list[dict]] = Field(default=None,
+                                        description="Per-lane {count, stopped} when lane regions are drawn on this camera.")
 
 
 # ---------------------------------------------------------------------------

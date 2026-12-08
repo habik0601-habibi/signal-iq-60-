@@ -1,7 +1,7 @@
 """
 signal_iq/rl/rl_controller.py
 -------------------------------
-Deployed RL policy.  Loads the trained PPO model and maps an observation
+Deployed RL policy.  Loads a trained PPO or DQN model and maps an observation
 snapshot to the approach that should get green.  If no model file exists it
 falls back to the rule-based policy so the rest of the system keeps working.
 """
@@ -20,8 +20,9 @@ logger = logging.getLogger(__name__)
 
 
 class RLPolicy:
-    def __init__(self, model_path: str = RL_MODEL_PATH) -> None:
+    def __init__(self, model_path: str = RL_MODEL_PATH, algo: str = "ppo") -> None:
         self.model_path = model_path
+        self.algo = algo                      # "ppo" or "dqn"
         self._model = None
         self._fallback = ActuatedPolicy()
         self.name = "rule_based_fallback"
@@ -32,10 +33,10 @@ class RLPolicy:
             logger.warning("No RL model at '%s' - using rule-based fallback.", self.model_path)
             return
         try:
-            from stable_baselines3 import PPO
+            from stable_baselines3 import DQN, PPO
 
-            self._model = PPO.load(self.model_path, device="cpu")
-            self.name = "rl_ppo"
+            self._model = (DQN if self.algo == "dqn" else PPO).load(self.model_path, device="cpu")
+            self.name = f"rl_{self.algo}"
             logger.info("RL model loaded from '%s'.", self.model_path)
         except Exception as exc:
             logger.error("Could not load RL model (%s) - using rule-based fallback.", exc)

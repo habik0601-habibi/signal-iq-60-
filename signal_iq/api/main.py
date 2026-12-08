@@ -57,6 +57,7 @@ from signal_iq.api.models import (
     EmergencyRequest,
     LaneDetectionInfo,
     LaneMetricsInfo,
+    LaneRegionsRequest,
     LaneSignalInfo,
     LiveUpdateMessage,
     LoginRequest,
@@ -66,6 +67,7 @@ from signal_iq.api.models import (
     SignalStateResponse,
     UserRequest,
 )
+from signal_iq.api.lane_regions import LaneRegionStore
 from signal_iq.api.settings import RuntimeSettings
 from signal_iq.config import (
     API_WS_INTERVAL,
@@ -77,6 +79,7 @@ from signal_iq.config import (
     LOG_FORMAT,
     LOG_LEVEL,
     SECRET_PATH,
+    LANE_REGIONS_PATH,
     SETTINGS_PATH,
     USERS_PATH,
 )
@@ -136,6 +139,7 @@ class AppState:
         self._log: Optional[TrafficLog] = None
         self._users: Optional[UserStore] = None
         self._settings: Optional[RuntimeSettings] = None
+        self._lanes: Optional[LaneRegionStore] = None
 
     @property
     def log(self) -> TrafficLog:
@@ -154,6 +158,12 @@ class AppState:
         if self._settings is None:
             self._settings = RuntimeSettings(SETTINGS_PATH)
         return self._settings
+
+    @property
+    def lanes(self) -> LaneRegionStore:
+        if self._lanes is None:
+            self._lanes = LaneRegionStore(LANE_REGIONS_PATH)
+        return self._lanes
 
     def edge_online(self, iid: str) -> bool:
         return time.time() - self.edge_seen.get(iid, 0.0) < self.settings["edge_offline_after"]
@@ -385,6 +395,7 @@ def _edge_lane_metrics(report: dict, iid: Optional[str] = None) -> dict[str, Lan
             density_level=_density(count),
             trend=trend,
             count_change=change,
+            lanes=v.get("lanes") or None,
         )
     return out
 
@@ -394,7 +405,7 @@ def _edge_status(iid: str) -> dict[str, Any]:
     if report is None or not app_state.edge_online(iid):
         return {"online": False, "last_seen": app_state.edge_seen.get(iid)}
     keys = ("mode", "perception", "output", "policy", "control", "phase", "green_lane",
-            "decision", "decisions", "hour", "hardware", "emergency", "last_emergency", "cameras", "model")
+            "decision", "decisions", "hour", "hardware", "emergency", "last_emergency", "cameras", "model", "scene")
     status = {k: report.get(k) for k in keys}
     status["online"] = True
     status["frames"] = sorted(lane for (i, lane) in app_state.frames if i == iid)
@@ -718,6 +729,24 @@ async def emergency(request: EmergencyRequest, intersection_id: str = Query(INTE
     return {"success": True, "command": cmd}
 
 
+@app.post("/simulation/emergency", summary="Send a simulated ambulance into the SUMO junction")
+async def simulation_emergency(request: EmergencyRequest, intersection_id: str = Query(INTERSECTION_ID),
+                               user: dict = Depends(require("operator"))) -> dict[str, Any]:
+    """
+    Demonstration of emergency priority: the SUMO edge adds an ambulance on the chosen approach.
+    The edge then treats it like a detected emergency vehicle (seen in the camera zone for 3 s ->
+    priority green, held until it has crossed).
+    """
+    if not app_state.edge_online(intersection_id):
+        raise HTTPException(status_code=409, detail="Edge controller is offline.")
+    if app_state.edge_reports.get(intersection_id, {}).get("mode") != "simulation":
+        raise HTTPException(status_code=409, detail="Only a SUMO simulation edge can add an ambulance.")
+    lane_idx = _lane_index(request.lane_id)
+    cmd = app_state.issue(intersection_id, {"type": "spawn_emergency", "lane": lane_idx})
+    app_state.log.add_event(intersection_id, "simulated_ambulance_request", request.lane_id, user=user["username"])
+    return {"success": True, "command": cmd}
+
+
 @app.post("/emergency/clear", summary="End emergency priority")
 async def emergency_clear(intersection_id: str = Query(INTERSECTION_ID),
                           user: dict = Depends(require("operator"))) -> dict[str, Any]:
@@ -756,7 +785,34 @@ async def edge_report(report: EdgeReport) -> dict[str, Any]:
     if cmd and cmd.get("type") in ("force", "emergency") and time.time() > cmd.get("expires", 0):
         cmd = None
         app_state.commands.pop(iid, None)
-    return {"command": cmd}
+    reply: dict[str, Any] = {"command": cmd}
+    lanes = app_state.lanes.get(iid)
+    if lanes["version"] and data.get("lane_regions_version") != lanes["version"]:
+        reply["lane_regions"], reply["lane_regions_version"] = lanes["regions"], lanes["version"]
+    return reply
+
+
+@app.get("/lanes", summary="Lane regions drawn on each camera view")
+async def get_lanes(intersection_id: str = Query(INTERSECTION_ID),
+                    user: dict = Depends(require("viewer"))) -> dict[str, Any]:
+    entry = app_state.lanes.get(intersection_id)
+    report = app_state.edge_reports.get(intersection_id) or {}
+    entry["edge_version"] = report.get("lane_regions_version") if app_state.edge_online(intersection_id) else None
+    return entry
+
+
+@app.put("/lanes", summary="Save the lane regions for a junction's cameras")
+async def put_lanes(request: LaneRegionsRequest, intersection_id: str = Query(INTERSECTION_ID),
+                    user: dict = Depends(require("operator"))) -> dict[str, Any]:
+    """Polygons per approach (``lane_0``..``lane_3``), points normalised to 0-1. The edge picks them up within a second."""
+    try:
+        entry = app_state.lanes.save(intersection_id, request.regions)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    lanes = sum(len(v) for v in entry["regions"].values())
+    app_state.log.add_event(intersection_id, "lane_regions_saved", detail=f"{lanes} lanes, version {entry['version']}",
+                            user=user["username"])
+    return entry
 
 
 @app.get("/edge/{intersection_id}/frame/{lane}", summary="Latest annotated camera frame")
@@ -769,7 +825,12 @@ async def edge_frame(intersection_id: str, lane: str) -> Response:
 
 @app.get("/intersections", summary="Status of every intersection that has reported")
 async def intersections_status() -> dict[str, Any]:
-    return {iid: {**_edge_status(iid), "alerts": len(_alerts(iid))} for iid in app_state.edge_seen}
+    out = {}
+    for iid in app_state.edge_seen:
+        status = _edge_status(iid)
+        status.pop("scene", None)          # vehicle positions are only needed by the live view (WebSocket)
+        out[iid] = {**status, "alerts": len(_alerts(iid))}
+    return out
 
 
 @app.get("/metrics", response_model=MetricsResponse, summary="Get performance metrics")

@@ -1,14 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { BarChart3, LayoutGrid, LogOut, Settings as SettingsIcon, UserCircle } from 'lucide-react';
+import { BarChart3, LayoutGrid, LogOut, MonitorPlay, Settings as SettingsIcon, UserCircle } from 'lucide-react';
 import Dashboard from './pages/Dashboard';
 import IntersectionDetail from './pages/IntersectionDetail';
 import Analytics from './pages/Analytics';
 import Login from './pages/Login';
 import Settings from './pages/Settings';
+import LiveJunction from './pages/LiveJunction';
 import { Intersection } from './data/intersections';
 import { loadSession, logout, Session, setUnauthorizedHandler } from './api/client';
 
-type View = 'dashboard' | 'analytics' | 'settings';
+type View = 'dashboard' | 'live' | 'analytics' | 'settings';
 
 function App() {
   const [session, setSession] = useState<Session | null>(loadSession());
@@ -36,6 +37,9 @@ function App() {
           <button className={`nav-tab ${view === 'dashboard' ? 'active' : ''}`} onClick={() => go('dashboard')}>
             <LayoutGrid size={15} /> Intersections
           </button>
+          <button className={`nav-tab ${view === 'live' ? 'active' : ''}`} onClick={() => go('live')}>
+            <MonitorPlay size={15} /> Live junction
+          </button>
           <button className={`nav-tab ${view === 'analytics' ? 'active' : ''}`} onClick={() => go('analytics')}>
             <BarChart3 size={15} /> Analytics &amp; reports
           </button>
@@ -54,7 +58,9 @@ function App() {
         </div>
       </header>
 
-      {view === 'settings' ? (
+      {view === 'live' ? (
+        <LiveJunction session={session} />
+      ) : view === 'settings' ? (
         <Settings session={session} />
       ) : view === 'analytics' ? (
         <Analytics />

@@ -44,6 +44,7 @@ from signal_iq.config import (
     INTERSECTION_ID,
     LOG_FORMAT,
     RL_DECISION_INTERVAL,
+    RL_DQN_PATH,
     RL_MODEL_PATH,
     RL_NUM_LANES,
     SERVER_URL,
@@ -96,6 +97,7 @@ class EdgeController:
         self.ev_confirm = EmergencyOverride()
         self.emergency: Optional[dict] = None
         self.last_emergency: Optional[dict] = None
+        self.lane_regions_version = 0
         self._ev_waiting_logged = False
         # Events for the central server's log; kept until a report gets through
         self.pending_events: list[dict] = []
@@ -107,6 +109,16 @@ class EdgeController:
         self.pending_events.append({"ts": time.time(), "kind": kind,
                                     "lane": None if lane is None else f"lane_{lane}", "detail": detail})
         del self.pending_events[:-200]
+
+    def apply_config(self, reply: Optional[dict]) -> None:
+        """Configuration carried by the server's reply: lane regions drawn on the dashboard (M-03)."""
+        if not reply or "lane_regions" not in reply:
+            return
+        version = int(reply.get("lane_regions_version") or 0)
+        if version != self.lane_regions_version:
+            self.lane_regions_version = version
+            self.perception.set_lane_regions(reply["lane_regions"] or {})
+            logger.info("Lane regions updated (version %d).", version)
 
     def _apply_command(self, cmd: Optional[dict]) -> None:
         if cmd and cmd.get("id") != self.command_id:
@@ -128,6 +140,10 @@ class EdgeController:
                 logger.warning("Operator: ALL-RED hold")
             elif kind == "emergency":
                 self._start_emergency(int(cmd["lane"]), "operator", float(cmd.get("duration", EMERGENCY_GREEN_DURATION)))
+            elif kind == "spawn_emergency":
+                lane = int(cmd["lane"])
+                if self.perception.spawn_emergency(lane):
+                    self._event("emergency_vehicle_sent", lane, "simulated ambulance entering the junction")
             elif kind == "emergency_clear":
                 if self.emergency:
                     self._end_emergency("cleared by operator")
@@ -275,6 +291,11 @@ class EdgeController:
                 # Camera-only estimate: how long a stopped queue has been facing red.
                 lane.update(avg_wait=round(ex.since_green[i], 1) if queues[i] > 0 else 0.0, passed=None)
             lanes[f"lane_{i}"] = lane
+        breakdown = self.perception.lane_breakdown()
+        if breakdown:
+            for i, per_lane in enumerate(breakdown[:RL_NUM_LANES]):
+                if per_lane:
+                    lanes[f"lane_{i}"]["lanes"] = per_lane
         return {
             "intersection_id": self.intersection_id,
             "ts": time.time(),
@@ -297,6 +318,8 @@ class EdgeController:
             "cameras": self._cameras,
             "model": self.policy.info() if hasattr(self.policy, "info") else None,
             "events": list(self.pending_events),
+            "scene": self.perception.scene(),
+            "lane_regions_version": self.lane_regions_version,
         }
 
     def run(self, speed: float = 1.0) -> None:
@@ -306,6 +329,8 @@ class EdgeController:
             while True:
                 report = self.step(cmd)
                 cmd = self.client.report(report) if self.client else None
+                if self.client is not None and self.client.online:
+                    self.apply_config(getattr(self.client, "last_reply", None))
                 if self.client is None or self.client.online:
                     sent = len(report["events"])
                     del self.pending_events[:sent]
@@ -323,9 +348,11 @@ class EdgeController:
             self.perception.close()
 
 
-def make_policy(name: str, model_path: str):
+def make_policy(name: str, model_path: Optional[str]):
     if name == "rl":
-        return RLPolicy(model_path)
+        return RLPolicy(model_path or RL_MODEL_PATH)
+    if name == "rl_dqn":
+        return RLPolicy(model_path or RL_DQN_PATH, algo="dqn")
     if name == "rule":
         return ActuatedPolicy()
     return FixedTimePolicy()
@@ -344,8 +371,9 @@ def main() -> None:
                     help="video: plain per-frame detection instead of ByteTrack tracking")
     ap.add_argument("--emergency-every", type=int, default=0, metavar="S",
                     help="SUMO only: send an ambulance through every S seconds to show emergency priority")
-    ap.add_argument("--policy", choices=["rl", "rule", "fixed"], default="rl")
-    ap.add_argument("--model", default=RL_MODEL_PATH)
+    ap.add_argument("--policy", choices=["rl", "rl_dqn", "rule", "fixed"], default="rl",
+                    help="rl = PPO agent, rl_dqn = DQN agent, rule = rule-based, fixed = fixed-time")
+    ap.add_argument("--model", default=None, help="RL model file (default: the PPO or DQN model in models/)")
     ap.add_argument("--yolo", default=YOLO_MODEL_PATH)
     ap.add_argument("--output", choices=["sim", "arduino"], default="sim")
     ap.add_argument("--port", default="auto", help="Arduino serial port, e.g. COM5")

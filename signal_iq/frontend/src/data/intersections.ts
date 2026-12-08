@@ -47,4 +47,12 @@ export const intersections: Intersection[] = [
     roads: ['Islamabad Highway (North)', 'Islamabad Highway (South)', 'Lehtrar Road', 'Airport Road'],
     cameras: 4,
   },
+  {
+    id: 'cam-001',
+    name: 'Camera junction (recorded footage)',
+    location: 'Islamabad Safe City clips, shadow mode',
+    status: 'offline',
+    roads: ['Safe City camera 1', 'Safe City camera 2', 'Safe City camera 3', 'Safe City camera 4'],
+    cameras: 4,
+  },
 ];

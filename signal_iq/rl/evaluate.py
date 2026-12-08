@@ -20,7 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
-from signal_iq.config import RESULTS_DIR, RL_MODEL_PATH
+from signal_iq.config import RESULTS_DIR, RL_DQN_PATH, RL_MODEL_PATH
 from signal_iq.rl.baselines import ActuatedPolicy, FixedTimePolicy
 from signal_iq.rl.demand import load_profiles
 from signal_iq.rl.rl_controller import RLPolicy
@@ -64,37 +64,45 @@ def evaluate(policies: dict, profiles: dict, episodes: int, base_seed: int = 10_
     return results
 
 
+COLUMNS = {"fixed_time": "Fixed-time", "rule_based": "Rule-based", "rl": "RL (PPO)", "rl_dqn": "RL (DQN)"}
+
+
 def to_markdown(results: dict, episodes: int) -> str:
+    """Tables for whichever controllers were evaluated (fixed, rule-based, PPO and, if trained, DQN)."""
+    keys = [k for k in COLUMNS if k in next(iter(results.values()))]
+    agents = [k for k in keys if k.startswith("rl")]
+    head = [COLUMNS[k] for k in keys] + [f"{COLUMNS[a]} vs {ref}" for a in agents for ref in ("fixed", "rule-based")]
     lines = [
-        f"Average vehicle wait (seconds), mean of {episodes} seeded episodes per period.",
+        f"Average vehicle wait (seconds), mean of {episodes} seeded episodes per period. "
+        "\"vs\" = reduction in average wait (positive = the agent waits less).",
         "",
-        "| Period | Fixed-time | Rule-based | RL (PPO) | RL vs fixed | RL vs rule-based |",
-        "|---|---|---|---|---|---|",
+        "| Period | " + " | ".join(head) + " |",
+        "|---|" + "---|" * len(head),
     ]
     for pname, row in results.items():
-        f, r, p = (row[k]["avg_wait"] for k in ("fixed_time", "rule_based", "rl"))
-        lines.append(
-            f"| {PERIOD_LABELS.get(pname, pname)} | {f:.1f} | {r:.1f} | {p:.1f} "
-            f"| {100 * (f - p) / max(f, 1e-9):+.0f}% | {100 * (r - p) / max(r, 1e-9):+0.0f}% |"
-        )
+        w = {k: row[k]["avg_wait"] for k in keys}
+        cells = [f"{w[k]:.1f}" for k in keys]
+        for a in agents:
+            for ref in ("fixed_time", "rule_based"):
+                cells.append(f"{100 * (w[ref] - w[a]) / max(w[ref], 1e-9):+.0f}%")
+        lines.append(f"| {PERIOD_LABELS.get(pname, pname)} | " + " | ".join(cells) + " |")
+    short = {"fixed_time": "Fixed", "rule_based": "Rule", "rl": "PPO", "rl_dqn": "DQN"}
     lines += ["", "95th-percentile wait (s) and throughput (veh/h):", "",
-              "| Period | Fixed p95 | Rule p95 | RL p95 | Fixed veh/h | Rule veh/h | RL veh/h |",
-              "|---|---|---|---|---|---|---|"]
+              "| Period | " + " | ".join(f"{short[k]} p95" for k in keys) + " | "
+              + " | ".join(f"{short[k]} veh/h" for k in keys) + " |",
+              "|---|" + "---|" * (2 * len(keys))]
     for pname, row in results.items():
-        lines.append(
-            f"| {PERIOD_LABELS.get(pname, pname)} "
-            + " ".join(f"| {row[k]['p95_wait']:.0f}" for k in ("fixed_time", "rule_based", "rl"))
-            + " "
-            + " ".join(f"| {row[k]['throughput_vph']:.0f}" for k in ("fixed_time", "rule_based", "rl"))
-            + " |"
-        )
+        lines.append(f"| {PERIOD_LABELS.get(pname, pname)} | "
+                     + " | ".join(f"{row[k]['p95_wait']:.0f}" for k in keys) + " | "
+                     + " | ".join(f"{row[k]['throughput_vph']:.0f}" for k in keys) + " |")
     return "\n".join(lines)
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--episodes", type=int, default=20)
-    ap.add_argument("--model", default=RL_MODEL_PATH)
+    ap.add_argument("--model", default=RL_MODEL_PATH, help="PPO model")
+    ap.add_argument("--dqn-model", default=RL_DQN_PATH, help="DQN model (left out if the file does not exist)")
     ap.add_argument("--profiles", default=None, help="profile JSON to evaluate on (default: data/demand_profiles.json or built-ins)")
     ap.add_argument("--tag", default="", help="name suffix for the output files, e.g. islamabad")
     args = ap.parse_args()
@@ -104,6 +112,8 @@ def main() -> None:
     if not rl.using_rl:
         raise SystemExit(f"No trained model at {args.model}. Run: python -m signal_iq.rl.train")
     policies = {"fixed_time": FixedTimePolicy(), "rule_based": ActuatedPolicy(), "rl": rl}
+    if Path(args.dqn_model).is_file():
+        policies["rl_dqn"] = RLPolicy(args.dqn_model, algo="dqn")
     if args.profiles and not Path(args.profiles).is_file():
         raise SystemExit(f"No profile file at {args.profiles}")
     profiles = load_profiles(args.profiles) if args.profiles else load_profiles()

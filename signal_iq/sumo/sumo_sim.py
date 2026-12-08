@@ -28,6 +28,8 @@ from pathlib import Path
 import numpy as np
 
 from signal_iq.config import RL_NUM_LANES, SUMO_WARMUP_S
+
+SCENE_RADIUS_M = 150.0      # vehicles sent to the dashboard's bird's-eye view (metres from the junction centre)
 from signal_iq.rl.demand import DemandProfile
 from signal_iq.sumo.build_network import APPROACH_EDGES, DET_FILE, TLS_ID, ensure_network
 
@@ -84,9 +86,13 @@ class SumoSim:
         collect_metrics: bool = True,
         intensity_jitter: float = 0.2,
         emergency_every: int = 0,
+        allow_emergency: bool = False,
     ) -> None:
         self.profile = profile
         self.emergency_every = emergency_every     # seconds between injected emergency vehicles (0 = none)
+        self.allow_emergency = allow_emergency or emergency_every > 0   # ambulances can be sent in on request
+        self._short_ids: dict[str, int] = {}
+        self._next_sid = 0
         self._ev_count = 0
         self.rng = rng
         self.duration = duration
@@ -117,7 +123,7 @@ class SumoSim:
         scale = self.rng.uniform(1 - self.intensity_jitter, 1 + self.intensity_jitter, RL_NUM_LANES)
         drift = np.ones(RL_NUM_LANES)
         lines = ["<routes>", vtypes_xml(getattr(self.profile, "vehicle_mix", None))]
-        if self.emergency_every:
+        if self.allow_emergency:
             lines.append(EMERGENCY_VTYPE)
         flows = []
         for k, begin in enumerate(range(0, total, SLICE_S)):
@@ -169,6 +175,7 @@ class SumoSim:
         self._lane_ids = [
             [d for d in self._sumo.lanearea.getIDList() if d.startswith(f"det_{e}_")] for e in APPROACH_EDGES
         ]
+        self._centre = self._sumo.junction.getPosition(TLS_ID)    # netconvert shifts the network coordinates
 
     def warmup(self, executor) -> None:
         """Run unrecorded seconds under the executor's default rotation so the junction is not empty."""
@@ -209,19 +216,48 @@ class SumoSim:
 
     def _add_emergency_vehicle(self) -> None:
         """Send one ambulance in from a random approach, straight through the junction."""
-        i = int(self.rng.integers(0, RL_NUM_LANES))
+        self.add_emergency_vehicle(int(self.rng.integers(0, RL_NUM_LANES)))
+
+    def add_emergency_vehicle(self, i: int) -> str:
+        """Send one ambulance in on approach *i* (0-3), straight through the junction; returns its id."""
+        if not self.allow_emergency:
+            raise RuntimeError("SumoSim was started without allow_emergency")
         self._ev_count += 1
         rid, vid = f"ev_route_{self._ev_count}", f"ambulance_{self._ev_count}"
         self._sumo.route.add(rid, [APPROACH_EDGES[i], OUT_EDGES[_destinations(i)["straight"]]])
         self._sumo.vehicle.add(vid, rid, typeID="emergency", departLane="best", departSpeed="max")
+        return vid
 
     def emergency_in_zone(self) -> list[bool]:
         """Whether an emergency vehicle is inside each approach's camera zone."""
-        if not self.emergency_every:
+        if not self.allow_emergency:
             return [False] * len(self._lane_ids)
         la, veh = self._sumo.lanearea, self._sumo.vehicle
         return [any(veh.getTypeID(v) == "emergency" for d in dets for v in la.getLastStepVehicleIDs(d))
                 for dets in self._lane_ids]
+
+    def vehicles(self, radius: float = SCENE_RADIUS_M) -> list[list]:
+        """
+        Vehicles near the junction for the bird's-eye view: ``[id, x, y, angle, type, stopped]``.
+        x/y are metres from the junction centre (north = +y), angle is SUMO's heading in degrees
+        (0 = north, clockwise), type is car/moto/bus/truck/emergency, ids are small stable integers.
+        """
+        veh = self._sumo.vehicle
+        for gone in self._sumo.simulation.getArrivedIDList():
+            self._short_ids.pop(gone, None)
+        out = []
+        for vid in veh.getIDList():
+            x, y = veh.getPosition(vid)
+            x, y = x - self._centre[0], y - self._centre[1]
+            if abs(x) > radius or abs(y) > radius:
+                continue
+            sid = self._short_ids.get(vid)
+            if sid is None:
+                sid = self._short_ids[vid] = self._next_sid
+                self._next_sid += 1
+            out.append([sid, round(x, 1), round(y, 1), round(veh.getAngle(vid)), veh.getTypeID(vid),
+                        int(veh.getSpeed(vid) < 0.1)])
+        return out
 
     def reward_queues(self) -> list[float]:
         e = self._sumo.edge

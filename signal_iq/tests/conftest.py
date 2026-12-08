@@ -18,6 +18,7 @@ def isolated_server_files(tmp_path, monkeypatch):
     monkeypatch.setattr(api, "USERS_PATH", str(tmp_path / "users.json"))
     monkeypatch.setattr(api, "SECRET_PATH", str(tmp_path / "secret.key"))
     monkeypatch.setattr(api, "SETTINGS_PATH", str(tmp_path / "settings.json"))
+    monkeypatch.setattr(api, "LANE_REGIONS_PATH", str(tmp_path / "lane_regions.json"))
     monkeypatch.setattr(api, "AUTH_ENABLED", False)
     api.app_state.__init__()
     yield

@@ -67,6 +67,21 @@ class Perception(ABC):
         """Whether each approach's camera is delivering frames (None when there are no cameras)."""
         return None
 
+    def scene(self) -> Optional[dict]:
+        """Vehicle positions for the dashboard's bird's-eye view (simulation only)."""
+        return None
+
+    def set_lane_regions(self, regions: dict) -> None:
+        """Per-lane polygons for each camera (cameras only): ``{"lane_0": [[[x, y], ...], ...], ...}``."""
+
+    def lane_breakdown(self) -> Optional[list[list[dict]]]:
+        """Per-lane counts inside each approach, when lane regions are set (cameras only)."""
+        return None
+
+    def spawn_emergency(self, approach: int) -> bool:
+        """Send an emergency vehicle in on *approach* (simulation only); False when not possible."""
+        return False
+
     def close(self) -> None:
         pass
 
@@ -260,6 +275,8 @@ class VideoPerception(Perception):
     PAIR_GAP_S = 0.3
     tracking = False                         # set per instance in __init__
     _metrics: Optional[list[dict]] = None
+    lane_regions: list = []                  # per camera; set per instance in __init__ / set_lane_regions
+    _breakdown: Optional[list[list[dict]]] = None
 
     def __init__(self, sources: list[str], model_path: str, send_frames: bool = True, tracking: bool = True) -> None:
         from signal_iq.detection.detector import VehicleDetector
@@ -281,6 +298,8 @@ class VideoPerception(Perception):
         self._frames: dict[str, str] = {}
         self._last = ([0.0] * RL_NUM_LANES, [0.0] * RL_NUM_LANES)
         self._metrics: Optional[list[dict]] = None
+        self.lane_regions: list[list[list[list[float]]]] = [[] for _ in sources]   # normalised polygons per camera
+        self._breakdown: Optional[list[list[dict]]] = None
 
     def _detect(self, frame: Optional[np.ndarray], i: int = 0) -> list[dict]:
         if frame is None:
@@ -304,9 +323,15 @@ class VideoPerception(Perception):
                         "class_name": name, "id": None if tid is None else int(tid)})
         return out
 
+    def set_lane_regions(self, regions: dict) -> None:
+        self.lane_regions = [list(regions.get(f"lane_{i}") or []) for i in range(len(self.feeds))]
+        if not any(self.lane_regions):
+            self._breakdown = None
+
     def observe(self) -> tuple[list[float], list[float]]:
         first = [self._detect(feed.read(), i) for i, feed in enumerate(self.feeds)]
         counts, queues, emergency = [], [], [0.0] * RL_NUM_LANES
+        breakdown: list[list[dict]] = []
         now = time.monotonic()
         for i, feed in enumerate(self.feeds):
             frame = feed.read_after(self.PAIR_GAP_S)
@@ -316,9 +341,27 @@ class VideoPerception(Perception):
                 queues.append(self._last[1][i])
                 continue
             dets = self._detect(frame, i)
+            polys = self.lane_regions[i] if i < len(self.lane_regions) else []
+            if polys:
+                # Lane regions: keep vehicles whose ground point lies in a lane; anything else (parked cars,
+                # the opposite carriageway, a side road) is outside the approach and not counted.
+                h, w = frame.shape[:2]                 # both frames of the pair come from the same camera
+                lane_of = [assign_lane(d["bbox"], polys, w, h) for d in dets]
+                first_lane = [assign_lane(d["bbox"], polys, w, h) for d in first[i]]
+                kept = [d for d, k in zip(dets, lane_of) if k is not None]
+                stopped, still_ids = split_stopped([d for d, k in zip(first[i], first_lane) if k is not None], kept)
+                lanes = []
+                for k in range(len(polys)):
+                    mine = [d for d, ln in zip(dets, lane_of) if ln == k]
+                    before = [d for d, ln in zip(first[i], first_lane) if ln == k]
+                    lanes.append({"count": len(mine), "stopped": split_stopped(before, mine)[0]})
+                breakdown.append(lanes)
+                dets = kept
+            else:
+                stopped, still_ids = split_stopped(first[i], dets)
+                breakdown.append([])
             boxes = [d["bbox"] for d in dets]
             counts.append(float(len(boxes)))
-            stopped, still_ids = split_stopped(first[i], dets)
             queues.append(float(stopped))
             if self.tracking:
                 self._tracks[i].update(now, {d["id"] for d in dets if d.get("id") is not None}, still_ids)
@@ -326,8 +369,9 @@ class VideoPerception(Perception):
                                 if d.get("class_name", "").lower() in EMERGENCY_CLASSES
                                 and d["confidence"] >= EMERGENCY_CONFIDENCE_THRESHOLD), default=0.0)
             if self.send_frames:
-                self._frames[f"lane_{i}"] = _annotate(frame, boxes, len(boxes), int(queues[-1]))
+                self._frames[f"lane_{i}"] = _annotate(frame, boxes, len(boxes), int(queues[-1]), polys, breakdown[-1])
         self._last = (list(counts), list(queues))
+        self._breakdown = breakdown if any(breakdown) else None
         self._emergency = emergency
         if self.tracking:
             self._metrics = [{"avg_wait": t.avg_wait(now), "passed": t.passed} for t in self._tracks]
@@ -335,6 +379,9 @@ class VideoPerception(Perception):
 
     def lane_metrics(self) -> Optional[list[dict]]:
         return self._metrics
+
+    def lane_breakdown(self) -> Optional[list[list[dict]]]:
+        return self._breakdown
 
     def frames(self) -> dict[str, str]:
         return self._frames
@@ -350,8 +397,37 @@ class VideoPerception(Perception):
             f.close()
 
 
-def _annotate(frame: np.ndarray, boxes: list[list[int]], count: int, stopped: int) -> str:
+LANE_COLOURS = [(255, 191, 56), (94, 197, 34), (11, 158, 245), (153, 102, 255)]   # BGR: blue, green, amber, violet
+
+
+def assign_lane(bbox: list[int], polys: list[list[list[float]]], width: int, height: int) -> Optional[int]:
+    """Index of the lane polygon that contains the box's ground point (bottom centre), or None."""
+    gx, gy = (bbox[0] + bbox[2]) / 2.0, float(bbox[3]) - 1.0
+    for k, poly in enumerate(polys):
+        pts = np.array([[p[0] * width, p[1] * height] for p in poly], dtype=np.float32)
+        if len(pts) >= 3 and cv2.pointPolygonTest(pts, (gx, gy), False) >= 0:
+            return k
+    return None
+
+
+def _annotate(frame: np.ndarray, boxes: list[list[int]], count: int, stopped: int,
+              polys: Optional[list] = None, lanes: Optional[list[dict]] = None) -> str:
     img = frame.copy()
+    if polys:
+        h, w = img.shape[:2]
+        overlay = img.copy()
+        for k, poly in enumerate(polys):
+            pts = np.array([[p[0] * w, p[1] * h] for p in poly], dtype=np.int32)
+            cv2.fillPoly(overlay, [pts], LANE_COLOURS[k % len(LANE_COLOURS)])
+        img = cv2.addWeighted(overlay, 0.22, img, 0.78, 0)
+        for k, poly in enumerate(polys):
+            pts = np.array([[p[0] * w, p[1] * h] for p in poly], dtype=np.int32)
+            colour = LANE_COLOURS[k % len(LANE_COLOURS)]
+            cv2.polylines(img, [pts], True, colour, 3, cv2.LINE_AA)
+            label = f"lane {k + 1}: {lanes[k]['count']}" if lanes and k < len(lanes) else f"lane {k + 1}"
+            x, y = int(pts[:, 0].mean()), int(pts[:, 1].max()) - 12
+            cv2.putText(img, label, (x - 50, y), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 0, 0), 5, cv2.LINE_AA)
+            cv2.putText(img, label, (x - 50, y), cv2.FONT_HERSHEY_SIMPLEX, 0.9, colour, 2, cv2.LINE_AA)
     for x1, y1, x2, y2 in boxes:
         cv2.rectangle(img, (x1, y1), (x2, y2), (60, 220, 60), 2)
     cv2.putText(img, f"vehicles {count}  stopped {stopped}", (12, 32),
@@ -383,7 +459,8 @@ class SumoPerception(Perception):
         self.profile = profiles[profile_name]
         self.source = f"SUMO ({profile_name})"
         self.sim = SumoSim(self.profile, np.random.default_rng(seed), duration=6 * 3600,
-                           gui=gui, collect_metrics=False, emergency_every=emergency_every)
+                           gui=gui, collect_metrics=False, emergency_every=emergency_every,
+                           allow_emergency=True)
         self.sim.start()
         self.sim.warmup(executor)
         self._metrics: Optional[list[dict]] = None
@@ -401,6 +478,17 @@ class SumoPerception(Perception):
     def emergencies(self) -> list[float]:
         # SUMO knows each vehicle's type, standing in for a detector trained on emergency vehicles.
         return [1.0 if seen else 0.0 for seen in self.sim.emergency_in_zone()]
+
+    def scene(self) -> Optional[dict]:
+        from signal_iq.config import DETECTION_ZONE_M
+        from signal_iq.sumo.sumo_sim import SCENE_RADIUS_M
+
+        return {"vehicles": self.sim.vehicles(), "radius_m": SCENE_RADIUS_M, "zone_m": DETECTION_ZONE_M,
+                "lefthand": True, "lanes_per_approach": 2}
+
+    def spawn_emergency(self, approach: int) -> bool:
+        self.sim.add_emergency_vehicle(approach)
+        return True
 
     def close(self) -> None:
         self.sim.close()

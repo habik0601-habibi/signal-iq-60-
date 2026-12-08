@@ -110,6 +110,23 @@ export const requestEmergency = async (intersectionId: string, laneId: string, d
   return res.data;
 };
 
+// Simulation only: the SUMO edge sends an ambulance in on this approach (emergency-priority demonstration).
+export const sendAmbulance = async (intersectionId: string, laneId: string) => {
+  const res = await api.post('/simulation/emergency', { lane_id: laneId }, at(intersectionId));
+  return res.data;
+};
+
+// Lane regions (M-03): polygons per approach camera, points normalised to 0-1.
+export type LaneRegions = Record<string, number[][][]>;
+export const getLanes = async (intersectionId: string) => {
+  const res = await api.get('/lanes', at(intersectionId));
+  return res.data as { version: number; regions: LaneRegions; edge_version: number | null };
+};
+export const saveLanes = async (intersectionId: string, regions: LaneRegions) => {
+  const res = await api.put('/lanes', { regions }, at(intersectionId));
+  return res.data as { version: number; regions: LaneRegions };
+};
+
 export const clearEmergency = async (intersectionId: string) => {
   const res = await api.post('/emergency/clear', null, at(intersectionId));
   return res.data;

@@ -1,17 +1,20 @@
 """
 signal_iq/rl/train.py
 -----------------------
-Train one PPO agent in SUMO on all demand profiles mixed together (a profile is
-drawn at random each episode) and save it to ``models/rl_model.zip``.
+Train a PPO or DQN agent in SUMO on all demand profiles mixed together (a profile
+is drawn at random each episode) and save it to ``models/rl_model.zip`` (PPO) or
+``models/rl_dqn.zip`` (DQN).
 
-1. Warm start: imitate the rule-based controller (policy + value networks).
-2. PPO fine-tuning in SUMO with parallel workers (libsumo allows one SUMO per
+1. Warm start: imitate the rule-based controller (PPO: policy + value networks;
+   DQN: Q-network with a large-margin loss).
+2. Fine-tuning in SUMO with parallel workers (libsumo allows one SUMO per
    process, hence SubprocVecEnv).
 3. Checkpoint selection: every ``--eval-every`` steps the policy is scored on a
    validation set of seeds (disjoint from the seeds ``evaluate.py`` reports),
    and only the best checkpoint is kept.
 
     python -m signal_iq.rl.train --timesteps 1000000
+    python -m signal_iq.rl.train --algo dqn --timesteps 1000000
 """
 
 from __future__ import annotations
@@ -21,16 +24,16 @@ import logging
 from pathlib import Path
 
 import numpy as np
-from stable_baselines3 import PPO
+from stable_baselines3 import DQN, PPO
 from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.env_util import make_vec_env
 from stable_baselines3.common.vec_env import SubprocVecEnv
 
-from signal_iq.config import RL_MODEL_PATH
+from signal_iq.config import CHECKPOINT_DIR, RL_DQN_PATH, RL_MODEL_PATH
 from signal_iq.rl.baselines import ActuatedPolicy
 from signal_iq.rl.demand import load_profiles
 from signal_iq.rl.evaluate import run_episode
-from signal_iq.rl.imitation import collect_expert, pretrain
+from signal_iq.rl.imitation import collect_expert, pretrain, pretrain_q
 from signal_iq.rl.model_registry import ModelRegistry
 from signal_iq.rl.observation import build_observation
 from signal_iq.rl.traffic_env import TrafficSignalEnv
@@ -97,20 +100,21 @@ class BestCheckpoint(BaseCallback):
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--algo", choices=["ppo", "dqn"], default="ppo")
     ap.add_argument("--timesteps", type=int, default=1_000_000)
     ap.add_argument("--n-envs", type=int, default=10)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--bc-episodes", type=int, default=240, help="0 trains from scratch")
     ap.add_argument("--eval-every", type=int, default=100_000)
     ap.add_argument("--val-episodes", type=int, default=6)
-    ap.add_argument("--out", default=RL_MODEL_PATH)
+    ap.add_argument("--out", default=None, help="default models/rl_model.zip (PPO) or models/rl_dqn.zip (DQN)")
     args = ap.parse_args()
     logging.basicConfig(level=logging.WARNING)
 
-    out = Path(args.out)
+    out = Path(args.out or (RL_DQN_PATH if args.algo == "dqn" else RL_MODEL_PATH))
     out.parent.mkdir(parents=True, exist_ok=True)
     profiles = load_profiles()
-    print("Training on profiles:", ", ".join(profiles), flush=True)
+    print(f"Training {args.algo.upper()} on profiles:", ", ".join(profiles), flush=True)
 
     env = make_vec_env(
         lambda: TrafficSignalEnv(profiles=profiles, collect_metrics=False),
@@ -119,22 +123,43 @@ def main() -> None:
         vec_env_cls=SubprocVecEnv,
     )
     warm = args.bc_episodes > 0
-    model = PPO(
-        "MlpPolicy",
-        env,
-        learning_rate=3e-5 if warm else 3e-4,
-        n_steps=1024 if warm else 512,
-        batch_size=2048 if warm else 1024,
-        n_epochs=4 if warm else 8,
-        gamma=GAMMA,
-        gae_lambda=0.95,
-        clip_range=0.1 if warm else 0.2,
-        ent_coef=0.001 if warm else 0.01,
-        policy_kwargs=dict(net_arch=[128, 128]),
-        seed=args.seed,
-        device="cpu",
-        verbose=1,
-    )
+    if args.algo == "dqn":
+        model = DQN(
+            "MlpPolicy",
+            env,
+            learning_rate=5e-5 if warm else 2.5e-4,
+            buffer_size=300_000,
+            learning_starts=5_000 if warm else 20_000,
+            batch_size=256,
+            gamma=GAMMA,
+            train_freq=1,              # every vector step = one transition from each of the n_envs workers
+            gradient_steps=2,
+            target_update_interval=10_000,
+            exploration_fraction=0.2,
+            exploration_initial_eps=0.10 if warm else 1.0,
+            exploration_final_eps=0.02,
+            policy_kwargs=dict(net_arch=[128, 128]),
+            seed=args.seed,
+            device="cpu",
+            verbose=1,
+        )
+    else:
+        model = PPO(
+            "MlpPolicy",
+            env,
+            learning_rate=3e-5 if warm else 3e-4,
+            n_steps=1024 if warm else 512,
+            batch_size=2048 if warm else 1024,
+            n_epochs=4 if warm else 8,
+            gamma=GAMMA,
+            gae_lambda=0.95,
+            clip_range=0.1 if warm else 0.2,
+            ent_coef=0.001 if warm else 0.01,
+            policy_kwargs=dict(net_arch=[128, 128]),
+            seed=args.seed,
+            device="cpu",
+            verbose=1,
+        )
 
     validator = Validator(profiles, args.val_episodes)
     print("Rule-based validation waits:", {k: round(v, 1) for k, v in validator.reference.items()}, flush=True)
@@ -142,11 +167,12 @@ def main() -> None:
     if warm:
         print(f"Collecting {args.bc_episodes} rule-based episodes for the warm start ...", flush=True)
         obs, acts, rets, weights = collect_expert(profiles, args.bc_episodes, GAMMA)
-        acc, acc_switch = pretrain(model, obs, acts, rets, weights)
+        acc, acc_switch = (pretrain_q if args.algo == "dqn" else pretrain)(model, obs, acts, rets, weights)
         print(f"Imitation: {len(obs)} samples, action match {acc:.1%} (switch decisions {acc_switch:.1%})", flush=True)
 
     start_score, waits = validator.score(model)
-    registry = ModelRegistry(active_path=str(out))
+    ckpt_dir = CHECKPOINT_DIR if args.algo == "ppo" else str(Path(CHECKPOINT_DIR).with_name("checkpoints_dqn"))
+    registry = ModelRegistry(checkpoint_dir=ckpt_dir, active_path=str(out))
     if out.is_file():
         registry.snapshot(note="kept before retraining")
     model.save(str(out))

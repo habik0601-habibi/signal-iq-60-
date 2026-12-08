@@ -1,0 +1,106 @@
+{
+  "morning_rush": {
+    "fixed_time": {
+      "avg_wait": 99.2939961644061,
+      "p95_wait": 283.5975,
+      "max_wait": 314.15,
+      "throughput_vph": 1729.35,
+      "max_queue": 77.3,
+      "vehicles": 628.8
+    },
+    "rule_based": {
+      "avg_wait": 38.179531086332354,
+      "p95_wait": 96.835,
+      "max_wait": 188.45,
+      "throughput_vph": 2024.55,
+      "max_queue": 26.05,
+      "vehicles": 705.95
+    },
+    "rl": {
+      "avg_wait": 38.55772585972344,
+      "p95_wait": 99.975,
+      "max_wait": 198.45,
+      "throughput_vph": 2024.1,
+      "max_queue": 26.2,
+      "vehicles": 706.4
+    }
+  },
+  "midday": {
+    "fixed_time": {
+      "avg_wait": 37.359585088647364,
+      "p95_wait": 85.9675,
+      "max_wait": 108.5,
+      "throughput_vph": 1652.25,
+      "max_queue": 22.15,
+      "vehicles": 562.15
+    },
+    "rule_based": {
+      "avg_wait": 20.495496332533293,
+      "p95_wait": 55.21749999999999,
+      "max_wait": 98.45,
+      "throughput_vph": 1682.4,
+      "max_queue": 12.6,
+      "vehicles": 562.15
+    },
+    "rl": {
+      "avg_wait": 20.132142445482657,
+      "p95_wait": 55.15249999999999,
+      "max_wait": 95.75,
+      "throughput_vph": 1685.1,
+      "max_queue": 12.85,
+      "vehicles": 562.15
+    }
+  },
+  "evening_rush": {
+    "fixed_time": {
+      "avg_wait": 98.19109229926603,
+      "p95_wait": 282.43999999999994,
+      "max_wait": 319.95,
+      "throughput_vph": 1941.9,
+      "max_queue": 78.8,
+      "vehicles": 717.35
+    },
+    "rule_based": {
+      "avg_wait": 65.39557856082548,
+      "p95_wait": 152.21499999999995,
+      "max_wait": 248.65,
+      "throughput_vph": 2089.65,
+      "max_queue": 42.3,
+      "vehicles": 759.15
+    },
+    "rl": {
+      "avg_wait": 66.72499587938105,
+      "p95_wait": 151.0474999999999,
+      "max_wait": 245.7,
+      "throughput_vph": 2079.9,
+      "max_queue": 44.05,
+      "vehicles": 758.5
+    }
+  },
+  "night": {
+    "fixed_time": {
+      "avg_wait": 33.93736176172526,
+      "p95_wait": 82.5675,
+      "max_wait": 89.55,
+      "throughput_vph": 242.1,
+      "max_queue": 6.35,
+      "vehicles": 82.95
+    },
+    "rule_based": {
+      "avg_wait": 4.42133031069263,
+      "p95_wait": 19.119999999999994,
+      "max_wait": 43.7,
+      "throughput_vph": 251.25,
+      "max_queue": 2.25,
+      "vehicles": 82.95
+    },
+    "rl": {
+      "avg_wait": 4.397341731999361,
+      "p95_wait": 19.147499999999997,
+      "max_wait": 43.3,
+      "throughput_vph": 251.4,
+      "max_queue": 2.2,
+      "vehicles": 82.95
+    }
+  }
+}

@@ -27,6 +27,7 @@ class ServerClient:
         self.session = requests.Session()
         self.online: Optional[bool] = None
         self._last_try = 0.0
+        self.last_reply: dict = {}         # full server reply (command plus configuration such as lane regions)
 
     def report(self, payload: dict) -> Optional[dict]:
         """Send status; return the server's pending command (or None)."""
@@ -40,7 +41,8 @@ class ServerClient:
             if not self.online:
                 logger.info("Central server reachable.")
             self.online = True
-            return r.json().get("command")
+            self.last_reply = r.json()
+            return self.last_reply.get("command")
         except requests.RequestException as exc:
             if self.online is not False:
                 logger.warning("Central server unreachable (%s) - continuing autonomously.", exc.__class__.__name__)

@@ -4,7 +4,7 @@ signal_iq/sumo/build_network.py
 Generate the SUMO network for a four-way signalised intersection.
 
 Each approach (N, E, S, W) has two inbound and two outbound lanes, 300 m long,
-50 km/h.  Lane-area (E2) detectors cover the last ``DETECTION_ZONE_M`` metres
+50 km/h, left-hand traffic as in Pakistan.  Lane-area (E2) detectors cover the last ``DETECTION_ZONE_M`` metres
 before each stop line: that zone plays the role of the camera's field of view,
 so the agent reads the same "vehicles in view" and "stopped vehicles" that
 YOLO will give it on real footage.
@@ -78,6 +78,7 @@ def build() -> Path:
             "--output-file", str(NET_FILE),
             "--tls.default-type", "static",
             "--no-turnarounds", "true",
+            "--lefthand", "true",          # Pakistan drives on the left
             "--no-warnings", "true",
         ],
         check=True,
