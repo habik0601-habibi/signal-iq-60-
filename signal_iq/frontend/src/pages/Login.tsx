@@ -28,10 +28,13 @@ export default function Login({ onLogin }: Props) {
   return (
     <div className="container" style={{ maxWidth: 420, paddingTop: '12vh' }}>
       <div style={{ textAlign: 'center', marginBottom: 32 }}>
-        <h1 className="text-gradient" style={{ fontSize: 44, fontWeight: 700, marginBottom: 6 }}>Signal-IQ</h1>
-        <p style={{ color: 'var(--text-secondary)' }}>Traffic control centre sign-in</p>
+        <span className="brand-mark large" aria-hidden="true" style={{ marginBottom: 18 }}><i /><i /><i /></span>
+        <h1 className="text-gradient" style={{ fontSize: 52, fontWeight: 700, margin: '0 0 6px', lineHeight: 1.05 }}>Signal-IQ</h1>
+        <p style={{ color: 'var(--text-secondary)', margin: 0, fontSize: 16 }}>Traffic control centre sign-in</p>
       </div>
-      <form className="glass-card" onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <form className="glass-card" onSubmit={submit}
+        style={{ display: 'flex', flexDirection: 'column', gap: 14, position: 'relative', overflow: 'hidden' }}>
+        <span aria-hidden="true" style={{ position: 'absolute', inset: '0 0 auto 0', height: 3, background: 'var(--grad-signal)' }} />
         <label className="field-label" htmlFor="username">Username</label>
         <input id="username" className="text-input" autoComplete="username" autoFocus
           value={username} onChange={(e) => setUsername(e.target.value)} />

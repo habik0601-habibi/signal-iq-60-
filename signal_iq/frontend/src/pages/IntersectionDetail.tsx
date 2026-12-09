@@ -105,11 +105,11 @@ export default function IntersectionDetail({ intersection, session, onBack }: Pr
     <div className="container">
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '20px', marginBottom: '24px', flexWrap: 'wrap' }}>
-        <button className="btn-primary" onClick={onBack}>
+        <button className="btn-ghost" onClick={onBack} style={{ padding: '8px 14px', fontSize: 14 }}>
           <ArrowLeft size={18} /> Back
         </button>
         <div>
-          <h1 style={{ fontSize: '32px', fontWeight: '700', marginBottom: '4px' }}>{intersection.name}</h1>
+          <h1 style={{ fontSize: '36px', fontWeight: 700, margin: '0 0 4px', lineHeight: 1.1 }}>{intersection.name}</h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: '15px', display: 'flex', alignItems: 'center', gap: '6px' }}>
             <MapPin size={15} /> {intersection.location}
           </p>
@@ -378,8 +378,8 @@ function fmtHour(h?: number) {
 function Stat({ label, value, sub }: { label: string; value: any; sub?: string }) {
   return (
     <div>
-      <p style={{ color: 'var(--text-secondary)', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '4px' }}>{label}</p>
-      <p style={{ fontSize: '16px', fontWeight: 600 }}>{value}</p>
+      <p style={{ color: 'var(--text-secondary)', fontSize: '13px', fontWeight: 500, marginBottom: '4px' }}>{label}</p>
+      <p className="figure" style={{ fontSize: '18px' }}>{value}</p>
       {sub && <p style={{ color: 'var(--text-secondary)', fontSize: '12px' }}>{sub}</p>}
     </div>
   );
@@ -390,7 +390,7 @@ function ZoneTile({ count, queue, signal }: { count?: number; queue?: number; si
   const q = Math.round(queue ?? 0);
   const colour = signal === 'GREEN' ? 'var(--neon-green)' : signal === 'YELLOW' ? 'var(--neon-orange)' : 'var(--neon-red)';
   return (
-    <div style={{ width: '100%', height: '100%', background: '#0b1222', display: 'flex', alignItems: 'flex-end', gap: '3px', padding: '16px 16px 64px' }}>
+    <div style={{ width: '100%', height: '100%', background: 'radial-gradient(120% 90% at 50% 0%, #131D35, #070B16)', display: 'flex', alignItems: 'flex-end', gap: '3px', padding: '26px 16px 112px' }}>
       {Array.from({ length: Math.max(c, 1) }).slice(0, 24).map((_, k) => (
         <div key={k} style={{
           flex: 1, maxWidth: '14px', height: `${30 + (k % 3) * 6}%`, borderRadius: '3px',

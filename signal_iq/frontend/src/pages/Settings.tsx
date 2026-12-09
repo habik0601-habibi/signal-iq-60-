@@ -54,7 +54,7 @@ export default function Settings({ session }: { session: Session }) {
 
   return (
     <div className="container" style={{ maxWidth: 1000 }}>
-      <h1 style={{ fontSize: 30, fontWeight: 700, marginBottom: 4 }}>System settings</h1>
+      <h1 style={{ fontSize: 36, fontWeight: 700, margin: '0 0 4px', lineHeight: 1.1 }}>System settings</h1>
       <p style={{ color: 'var(--text-secondary)', fontSize: 15, marginBottom: 24 }}>
         {admin ? 'Changes apply immediately and are written to the event log.' : 'Read-only: changing settings needs the admin role.'}
       </p>
@@ -83,7 +83,7 @@ export default function Settings({ session }: { session: Session }) {
             <button className="btn-primary" disabled={!changed.length} style={{ opacity: changed.length ? 1 : 0.5 }} onClick={save}>
               <Save size={15} /> Save {changed.length ? `(${changed.length})` : ''}
             </button>
-            <button className="btn-primary"
+            <button className="btn-secondary"
               onClick={() => setDraft(Object.fromEntries(items.map((s) => [s.key, String(s.default)])))}>
               <RotateCcw size={15} /> Fill in defaults
             </button>

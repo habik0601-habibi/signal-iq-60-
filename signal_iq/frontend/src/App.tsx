@@ -33,7 +33,10 @@ function App() {
     <div>
       <header className="top-bar">
         <div className="top-bar-inner">
-          <strong className="text-gradient" style={{ fontSize: 18, marginRight: 12 }}>Signal-IQ</strong>
+          <span className="brand">
+            <span className="brand-mark" aria-hidden="true"><i /><i /><i /></span>
+            Signal-IQ
+          </span>
           <button className={`nav-tab ${view === 'dashboard' ? 'active' : ''}`} onClick={() => go('dashboard')}>
             <LayoutGrid size={15} /> Intersections
           </button>

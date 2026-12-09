@@ -9,7 +9,7 @@ import EventLog from '../components/EventLog';
 import Heatmap from '../components/Heatmap';
 
 const LANES = ['lane_0', 'lane_1', 'lane_2', 'lane_3'];
-const COLOURS = ['#38bdf8', '#22c55e', '#f59e0b', '#a78bfa'];
+const COLOURS = ['#38bdf8', '#22c55e', '#f5a524', '#a78bfa'];
 const RANGES = [
   { minutes: 15, label: 'Last 15 minutes' },
   { minutes: 60, label: 'Last hour' },
@@ -17,8 +17,8 @@ const RANGES = [
   { minutes: 1440, label: 'Last 24 hours' },
   { minutes: 10080, label: 'Last 7 days' },
 ];
-const AXIS = { stroke: '#64748b', fontSize: 12 };
-const TOOLTIP = { contentStyle: { background: '#0F172A', border: '1px solid #334155', borderRadius: 8, fontSize: 13 } };
+const AXIS = { stroke: '#6B7A96', fontSize: 12 };
+const TOOLTIP = { contentStyle: { background: 'rgba(10, 15, 29, 0.95)', border: '1px solid #2F3F60', borderRadius: 10, fontSize: 13, boxShadow: '0 12px 28px -12px rgba(0,0,0,0.8)' } };
 
 export default function Analytics() {
   const [minutes, setMinutes] = useState(60);
@@ -60,7 +60,7 @@ export default function Analytics() {
     <div className="container">
       <div style={{ display: 'flex', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap', marginBottom: 24 }}>
         <div>
-          <h1 style={{ fontSize: 30, fontWeight: 700, marginBottom: 4 }}>Analytics &amp; reports</h1>
+          <h1 style={{ fontSize: 36, fontWeight: 700, margin: '0 0 4px', lineHeight: 1.1 }}>Analytics &amp; reports</h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: 15 }}>
             {site?.name} &middot; history stored by the central server every 5 s
           </p>
@@ -73,17 +73,17 @@ export default function Analytics() {
             aria-label="Time range">
             {RANGES.map((r) => <option key={r.minutes} value={r.minutes}>{r.label}</option>)}
           </select>
-          <button className="btn-primary" onClick={load}><RefreshCw size={15} /> Refresh</button>
-          <a className="btn-primary" href={exportUrl('samples.csv', iid, minutes)} style={{ textDecoration: 'none' }}>
+          <button className="btn-secondary" onClick={load}><RefreshCw size={15} /> Refresh</button>
+          <a className="btn-secondary" href={exportUrl('samples.csv', iid, minutes)} style={{ textDecoration: 'none' }}>
             <Download size={15} /> Traffic CSV
           </a>
-          <a className="btn-primary" href={exportUrl('events.csv', iid, minutes)} style={{ textDecoration: 'none' }}>
+          <a className="btn-secondary" href={exportUrl('events.csv', iid, minutes)} style={{ textDecoration: 'none' }}>
             <Download size={15} /> Events CSV
           </a>
           <a className="btn-primary" href={exportUrl('report.pdf', iid, minutes)} style={{ textDecoration: 'none' }}>
             <FileText size={15} /> PDF report
           </a>
-          <button className="btn-primary" onClick={() => window.print()}><Printer size={15} /> Print</button>
+          <button className="btn-secondary" onClick={() => window.print()}><Printer size={15} /> Print</button>
         </div>
       </div>
 
@@ -110,7 +110,7 @@ export default function Analytics() {
           <div className="grid-2" style={{ marginBottom: 24 }}>
             <ChartCard title="Stopped vehicles per approach">
               <LineChart data={series}>
-                <CartesianGrid stroke="#1e293b" />
+                <CartesianGrid stroke="#1B2640" strokeDasharray="3 4" />
                 <XAxis dataKey="t" tickFormatter={tick} {...AXIS} minTickGap={40} />
                 <YAxis {...AXIS} allowDecimals={false} />
                 <Tooltip {...TOOLTIP} labelFormatter={(t: any) => tick(Number(t))} />
@@ -123,7 +123,7 @@ export default function Analytics() {
             </ChartCard>
             <ChartCard title="Average wait per approach (s)">
               <LineChart data={series}>
-                <CartesianGrid stroke="#1e293b" />
+                <CartesianGrid stroke="#1B2640" strokeDasharray="3 4" />
                 <XAxis dataKey="t" tickFormatter={tick} {...AXIS} minTickGap={40} />
                 <YAxis {...AXIS} />
                 <Tooltip {...TOOLTIP} labelFormatter={(t: any) => tick(Number(t))} />
@@ -148,14 +148,22 @@ export default function Analytics() {
           <div className="grid-2" style={{ marginBottom: 24 }}>
             <ChartCard title="Share of green time vs average queue">
               <BarChart data={perLane}>
-                <CartesianGrid stroke="#1e293b" />
+                <defs>
+                  <linearGradient id="gGreen" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#4ade80" /><stop offset="100%" stopColor="#15803d" stopOpacity={0.85} />
+                  </linearGradient>
+                  <linearGradient id="gAmber" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#fbbf24" /><stop offset="100%" stopColor="#c2410c" stopOpacity={0.85} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid stroke="#1B2640" strokeDasharray="3 4" />
                 <XAxis dataKey="name" {...AXIS} />
                 <YAxis yAxisId="g" {...AXIS} unit="%" />
                 <YAxis yAxisId="q" orientation="right" {...AXIS} />
                 <Tooltip {...TOOLTIP} />
                 <Legend itemSorter={null} />
-                <Bar yAxisId="g" dataKey="green" name="Green time %" fill="#22c55e" isAnimationActive={false} />
-                <Bar yAxisId="q" dataKey="queue" name="Avg stopped" fill="#f59e0b" isAnimationActive={false} />
+                <Bar yAxisId="g" dataKey="green" name="Green time %" fill="url(#gGreen)" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                <Bar yAxisId="q" dataKey="queue" name="Avg stopped" fill="url(#gAmber)" radius={[4, 4, 0, 0]} isAnimationActive={false} />
               </BarChart>
             </ChartCard>
             <div className="glass-card chart-card">
@@ -197,8 +205,8 @@ export default function Analytics() {
 function Kpi({ label, value, sub }: { label: string; value: any; sub?: string }) {
   return (
     <div className="glass-card" style={{ padding: 18 }}>
-      <p style={{ color: 'var(--text-secondary)', fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 6 }}>{label}</p>
-      <p className="monospace" style={{ fontSize: 26, fontWeight: 700 }}>{value}</p>
+      <p style={{ color: 'var(--text-secondary)', fontSize: 14, fontWeight: 500, margin: '0 0 4px' }}>{label}</p>
+      <p className="figure" style={{ fontSize: 32, lineHeight: 1.1, margin: 0 }}>{value}</p>
       {sub && <p style={{ color: 'var(--text-secondary)', fontSize: 12 }}>{sub}</p>}
     </div>
   );
